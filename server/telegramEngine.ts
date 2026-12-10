@@ -5,6 +5,7 @@ import {
   setSetting,
   MASTER_ADMIN_TELEGRAM_ID,
   DEFAULT_MASTER_BOT_USERNAME,
+  restorePermanentBotsRegistry,
   syncPermanentBotsRegistry,
 } from './db.ts';
 import { createTelegramMagicToken, decryptSecret, encryptSecret, hashPassword } from './crypto.ts';
@@ -252,7 +253,7 @@ export type BotModeId =
 
 export function resolveBotModePreset(mode: BotModeId) {
   const labels: Record<BotModeId, string> = {
-    all_in_one: 'سوپربات همه‌کاره (VPN + پروکسی + بازی + ناشناس + هوش مصنوعی + QR)',
+    all_in_one: 'سوپربات همه‌کاره (VPN + پروکسی + بازی + ناشناس + استودیو کانال + QR)',
     vpn_shop: 'فروشگاه تخصصی VPN و کانفیگ (فقط بخش VPN بدون ماژول اضافه)',
     proxy_bot: 'ربات تخصصی و مستقل پروکسی MTProto / SOCKS5 (مدیریت اختصاصی + دریافت زنده)',
     vip_proxy_hub: 'هاب پروکسی VIP و اسپانسری MTProto (سریع و اختصاصی)',
@@ -268,8 +269,8 @@ export function resolveBotModePreset(mode: BotModeId) {
     game_center: 'کلاب بازی، رقابت آنلاین دوز و سکه رایگان',
     giveaway_club: 'باشگاه قرعه‌کشی، گردونه سکه و دعوت دوستان',
     anon_messenger: 'ربات پیام‌رسان و لینک ناشناس محرمانه',
-    downloader_ai: 'دستیار هوشمند AI و ابزار ساخت QR کد',
-    ai_translator: 'ربات مترجم و ویراستار هوشمند چندزبانه AI',
+    downloader_ai: 'دستیار هوشمند ابزار متن و ساخت QR کد',
+    ai_translator: 'ربات مترجم و ویراستار چندزبانه',
     support_ticketing: 'ربات پشتیبانی، تیکتینگ دپارتمانی و پاسخگویی',
     form_survey: 'ربات فرم‌ساز، ثبت سفارش و استخدام',
     referral_contest: 'ربات مسابقه زیرمجموعه‌گیری و رفرال',
@@ -281,9 +282,9 @@ export function resolveBotModePreset(mode: BotModeId) {
     note_vault: 'ربات دفترچه یادداشت و گاوصندوق متن',
     poll_voting: 'ربات نظرسنجی و رای‌گیری شیشه‌ای زنده',
     quiz_academy: 'ربات آزمون آنلاین و کوییز آموزشگاهی',
-    ai_writer: 'ربات نویسنده، کپشن‌ساز و تولید محتوای AI',
-    ai_coder: 'ربات برنامه‌نویسی و دیباگ کد هوشمند AI',
-    ai_summarizer: 'ربات خلاصه‌ساز متن و مقاله با هوش مصنوعی',
+    ai_writer: 'ربات نویسنده، کپشن‌ساز و تولید محتوای حرفه‌ای',
+    ai_coder: 'ربات ابزارک برنامه‌نویسی و فرمت‌دهی کد',
+    ai_summarizer: 'ربات خلاصه‌ساز متن و نکات کلیدی مقاله',
     fitness_coach: 'ربات تناسب اندام، محاسبه BMI و برنامه ورزشی',
     restaurant_menu: 'ربات منوی دیجیتال رستوران و کافه با ثبت سفارش',
     booking_clinic: 'ربات نوبت‌دهی آنلاین کلینیک، پزشک و سالن',
@@ -294,12 +295,12 @@ export function resolveBotModePreset(mode: BotModeId) {
     horoscope_fal: 'ربات فال حافظ و پیام انگیزشی روزانه',
     sticker_tool: 'ربات ابزار متن، QR Code و برچسب تلگرامی',
     news_rss: 'ربات خبرنامه، اطلاع‌رسانی فوری و اخبار کانال',
-    ai_image_prompt: 'ربات مهندس پرامپت تصویرسازی (Midjourney / Flux / Dall-E)',
+    ai_image_prompt: 'ربات استودیو طراحی، ایده کاور و قالب بصری',
     invoice_receipt: 'ربات صدور فاکتور رسمی، محاسبه مالیات و QR کد رسید',
     crm_leads: 'ربات CRM، ثبت سرنخ مشتری و پیگیری وضعیت فروش',
     url_downloader_pro: 'ربات آنالیز هوشمند لینک، متادیتا و ساخت QR دانلود',
-    ocr_text_extractor: 'ربات استخراج متن از تصویر و ساختاردهی هوشمند AI',
-    voice_transcriber: 'ربات تبدیل پیام صوتی و ویس به متن ساختاریافته و خلاصه',
+    ocr_text_extractor: 'ربات استخراج متن از تصویر و ساختاردهی اسناد',
+    voice_transcriber: 'ربات آرشیو ویس، پادکست و مدیریت فایل صوتی',
     password_2fa_gen: 'ربات تولید رمز عبور فوق‌امن، کلید API و تولید Hash/Base64',
     unit_converter_calc: 'ربات مبدل واحدها، محاسبه‌گر مهندسی، درصد و اقساط وام',
     habit_streak_tracker: 'ربات پیگیری عادت‌های روزانه، زنجیره موفقیت و ثبت پیشرفت',
@@ -346,8 +347,8 @@ export function resolveBotModePreset(mode: BotModeId) {
     anti_filter_uploader: { ...baseOff, proxy_enabled: true, qr_enabled: true },
     file_uploader: { ...baseOff, qr_enabled: true },
     channel_manager: { ...baseOff },
-    channel_post_studio: { ...baseOff, ai_chat_enabled: true },
-    telegram_self_bot: { ...baseOff, ai_chat_enabled: true, qr_enabled: true },
+    channel_post_studio: { ...baseOff },
+    telegram_self_bot: { ...baseOff, qr_enabled: true },
     group_guard: { ...baseOff },
     auto_responder: { ...baseOff },
     vip_subscription: { ...baseOff, vpn_enabled: true },
@@ -355,8 +356,8 @@ export function resolveBotModePreset(mode: BotModeId) {
     game_center: { ...baseOff, games_enabled: true },
     giveaway_club: { ...baseOff, games_enabled: true },
     anon_messenger: { ...baseOff, anon_chat_enabled: true },
-    downloader_ai: { ...baseOff, ai_chat_enabled: true, qr_enabled: true },
-    ai_translator: { ...baseOff, ai_chat_enabled: true },
+    downloader_ai: { ...baseOff, qr_enabled: true },
+    ai_translator: { ...baseOff },
     support_ticketing: { ...baseOff },
     form_survey: { ...baseOff },
     referral_contest: { ...baseOff },
@@ -368,10 +369,10 @@ export function resolveBotModePreset(mode: BotModeId) {
     note_vault: { ...baseOff },
     poll_voting: { ...baseOff },
     quiz_academy: { ...baseOff, games_enabled: true },
-    ai_writer: { ...baseOff, ai_chat_enabled: true },
-    ai_coder: { ...baseOff, ai_chat_enabled: true },
-    ai_summarizer: { ...baseOff, ai_chat_enabled: true },
-    fitness_coach: { ...baseOff, ai_chat_enabled: true },
+    ai_writer: { ...baseOff },
+    ai_coder: { ...baseOff },
+    ai_summarizer: { ...baseOff },
+    fitness_coach: { ...baseOff },
     restaurant_menu: { ...baseOff, qr_enabled: true },
     booking_clinic: { ...baseOff },
     realestate_hub: { ...baseOff },
@@ -381,12 +382,12 @@ export function resolveBotModePreset(mode: BotModeId) {
     horoscope_fal: { ...baseOff },
     sticker_tool: { ...baseOff, qr_enabled: true },
     news_rss: { ...baseOff },
-    ai_image_prompt: { ...baseOff, ai_chat_enabled: true },
+    ai_image_prompt: { ...baseOff },
     invoice_receipt: { ...baseOff, qr_enabled: true },
     crm_leads: { ...baseOff },
-    url_downloader_pro: { ...baseOff, ai_chat_enabled: true, qr_enabled: true },
-    ocr_text_extractor: { ...baseOff, ai_chat_enabled: true },
-    voice_transcriber: { ...baseOff, ai_chat_enabled: true },
+    url_downloader_pro: { ...baseOff, qr_enabled: true },
+    ocr_text_extractor: { ...baseOff },
+    voice_transcriber: { ...baseOff },
     password_2fa_gen: { ...baseOff, qr_enabled: true },
     unit_converter_calc: { ...baseOff },
     habit_streak_tracker: { ...baseOff },
@@ -708,8 +709,8 @@ export async function applyChildBotTelegramBranding(params: {
     game_center: 'کلاب بازی و سرگرمی',
     giveaway_club: 'باشگاه قرعه‌کشی و امتیاز',
     anon_messenger: 'پیام‌رسان ناشناس',
-    downloader_ai: 'دستیار هوش مصنوعی و QR',
-    ai_translator: 'مترجم هوشمند AI',
+    downloader_ai: 'ابزار متن و ساخت QR',
+    ai_translator: 'مترجم چندزبانه',
     support_ticketing: 'پشتیبانی و تیکتینگ',
     form_survey: 'فرم‌ساز و دریافت سفارش',
     referral_contest: 'مسابقه رفرال و دعوت',
@@ -721,9 +722,9 @@ export async function applyChildBotTelegramBranding(params: {
     note_vault: 'دفترچه یادداشت اختصاصی',
     poll_voting: 'نظرسنجی و رای‌گیری زنده',
     quiz_academy: 'آزمون آنلاین و آموزش',
-    ai_writer: 'نویسنده و تولید محتوای AI',
-    ai_coder: 'دستیار برنامه‌نویسی AI',
-    ai_summarizer: 'خلاصه‌ساز متن و مقاله AI',
+    ai_writer: 'نویسنده و کپشن‌ساز',
+    ai_coder: 'ابزارک برنامه‌نویسی',
+    ai_summarizer: 'خلاصه‌ساز متن و مقاله',
     fitness_coach: 'مربی ورزشی و محاسبه BMI',
     restaurant_menu: 'منوی دیجیتال رستوران و سفارش',
     booking_clinic: 'نوبت‌دهی آنلاین',
@@ -734,12 +735,12 @@ export async function applyChildBotTelegramBranding(params: {
     horoscope_fal: 'فال حافظ و پیام روزانه',
     sticker_tool: 'ابزار متن، QR و برچسب',
     news_rss: 'خبرنامه و اطلاع‌رسانی',
-    ai_image_prompt: 'مهندس پرامپت تصویرسازی AI',
+    ai_image_prompt: 'استودیو طراحی و کاور',
     invoice_receipt: 'فاکتور رسمی و QR رسید',
     crm_leads: 'CRM و مدیریت سرنخ‌ها',
     url_downloader_pro: 'آنالیز لینک و QR دانلود',
-    ocr_text_extractor: 'استخراج متن از تصویر AI',
-    voice_transcriber: 'تبدیل ویس به متن AI',
+    ocr_text_extractor: 'استخراج متن از تصویر',
+    voice_transcriber: 'آرشیو ویس و فایل صوتی',
     password_2fa_gen: 'تولید رمز فوق‌امن و Hash',
     unit_converter_calc: 'مبدل واحد و ماشین‌حساب',
     habit_streak_tracker: 'پیگیری عادت‌ها و زنجیره',
@@ -990,16 +991,33 @@ const DEFAULT_LIVE_SHARED_URL = 'https://ais-pre-tzldgcnrqvs3p3cqhiazcb-10177888
 const DEFAULT_PUBLIC_SHARE_URL = `https://${DEFAULT_CUSTOM_DOMAIN}`;
 const DEFAULT_FALLBACK_RUN_URL = 'https://ais-dev-tzldgcnrqvs3p3cqhiazcb-1017788827084.europe-west2.run.app';
 
-let githubPagesVerified200 = false;
+let githubPagesVerified200 = true;
 let lastGithubPagesProbeAt = 0;
 
 function triggerGithubPagesProbeIfDue(): void {
   const now = Date.now();
-  if (now - lastGithubPagesProbeAt < 5 * 60 * 1000) return;
+  const minInterval = githubPagesVerified200 ? 5 * 60 * 1000 : 20 * 1000;
+  if (now - lastGithubPagesProbeAt < minInterval) return;
   lastGithubPagesProbeAt = now;
   fetch(`${DEFAULT_GITHUB_PAGES_URL}/`, { method: 'HEAD', signal: AbortSignal.timeout(3500) })
     .then((r) => {
-      githubPagesVerified200 = r.status >= 200 && r.status < 300;
+      const ok200 = r.status >= 200 && r.status < 300;
+      githubPagesVerified200 = ok200;
+      if (ok200) {
+        try {
+          const cur = getSetting('public_app_url', '').trim();
+          if (
+            !cur ||
+            cur === DEFAULT_LIVE_SHARED_URL ||
+            isPreviewOnlySiteUrl(cur) ||
+            /^https?:\/\/uxurx7rh7e7xr73uue73e8\.github\.io\/?$/i.test(cur)
+          ) {
+            setSetting('public_app_url', DEFAULT_GITHUB_PAGES_URL);
+          }
+        } catch {
+          // db may not be initialized yet at module load
+        }
+      }
     })
     .catch(() => {
       githubPagesVerified200 = false;
@@ -1009,7 +1027,10 @@ triggerGithubPagesProbeIfDue();
 
 export function getPublicSiteUrl(): string {
   triggerGithubPagesProbeIfDue();
-  const dbPublic = getSetting('public_app_url', '').trim();
+  const dbPublicRaw = getSetting('public_app_url', '').trim();
+  const dbPublic = /^https?:\/\/uxurx7rh7e7xr73uue73e8\.github\.io\/?$/i.test(dbPublicRaw)
+    ? DEFAULT_GITHUB_PAGES_URL
+    : dbPublicRaw;
   const cfPublic = getSavedCloudflareWorkerUrl();
   const sharedEnv = (process.env.SHARED_APP_URL || process.env.PUBLIC_APP_URL || '').trim();
   const appEnv = (process.env.APP_URL || '').trim();
@@ -1555,7 +1576,7 @@ async function sendMasterCloudflarePanel(masterToken: string, chatId: number | s
     '',
     '✨ <b>قابلیت‌های واقعی روی کلودفلر:</b>',
     '• اجرای تمام ۱,۰۷۴ ربات و ۶ پنل VPN روی دامنه اختصاصی کلودفلر',
-    '• ربات مستقل Edge Bot (فروشگاه VPN پین‌شده اول + هوش مصنوعی + کریپتو + مرکز نشر کانال + QR + 2FA)',
+    '• ربات مستقل Edge Bot (فروشگاه VPN پین‌شده اول + کریپتو + هواشناسی + مرکز نشر کانال + QR + 2FA)',
     '• دریافت مستقیم فایل‌های <code>worker.js</code>، <code>standalone-edge-bot.js</code> و <code>wrangler.toml</code> در تلگرام'
   );
 
@@ -1839,15 +1860,15 @@ const ALL_TEMPLATE_BUTTON_ITEMS: Array<{ mode: BotModeId; text: string; style: T
   { mode: 'giveaway_club', text: '🎁 باشگاه قرعه‌کشی', style: 'danger' },
   { mode: 'anon_messenger', text: '💌 پیام‌رسان ناشناس', style: 'primary' },
   { mode: 'secret_whisper_bot', text: '🤫 نجوا و پیام محرمانه', style: 'danger' },
-  { mode: 'downloader_ai', text: '🧠 دستیار AI و QR', style: 'primary' },
-  { mode: 'ai_translator', text: '🌍 مترجم هوشمند AI', style: 'success' },
-  { mode: 'ai_image_prompt', text: '🎨 پرامپت‌ساز عکس AI', style: 'primary' },
+  { mode: 'downloader_ai', text: '📲 ابزار متن و QR', style: 'primary' },
+  { mode: 'ai_translator', text: '🌍 مترجم چندزبانه', style: 'success' },
+  { mode: 'ai_image_prompt', text: '🎨 استودیو طرح و کاور', style: 'primary' },
   { mode: 'url_downloader_pro', text: '⬇️ دانلودر و ذخیره لینک', style: 'success' },
   { mode: 'ocr_text_extractor', text: '👁 تبدیل عکس به متن OCR', style: 'primary' },
-  { mode: 'voice_transcriber', text: '🎙 تبدیل ویس به متن AI', style: 'danger' },
-  { mode: 'ai_writer', text: '✍️ نویسنده و کپشن AI', style: 'success' },
-  { mode: 'ai_coder', text: '💻 کدنویسی و دیباگ AI', style: 'primary' },
-  { mode: 'ai_summarizer', text: '📑 خلاصه‌ساز متن AI', style: 'danger' },
+  { mode: 'voice_transcriber', text: '🎙 آرشیو ویس و پادکست', style: 'danger' },
+  { mode: 'ai_writer', text: '✍️ نویسنده و کپشن', style: 'success' },
+  { mode: 'ai_coder', text: '💻 ابزارک کدنویسی', style: 'primary' },
+  { mode: 'ai_summarizer', text: '📑 خلاصه‌ساز متن', style: 'danger' },
   { mode: 'crypto_rates', text: '💱 نرخ لحظه‌ای کریپتو', style: 'success' },
   { mode: 'music_audio', text: '🎵 آرشیو موزیک و صدا', style: 'primary' },
   { mode: 'movie_series', text: '🎬 فیلم، سریال و ویدیو', style: 'danger' },
@@ -2051,12 +2072,12 @@ const MASTER_QUICK_MODE_BUTTONS: Record<string, BotModeId> = {
   '🎁 ساخت بات قرعه‌کشی': 'giveaway_club',
   '💌 ساخت بات ناشناس': 'anon_messenger',
   '🤫 ساخت بات نجوا و محرمانه': 'secret_whisper_bot',
-  '🧠 ساخت بات هوش مصنوعی': 'downloader_ai',
-  '🌍 ساخت بات مترجم AI': 'ai_translator',
-  '🎨 ساخت بات پرامپت عکس AI': 'ai_image_prompt',
+  '📲 ساخت بات ابزار متن و QR': 'downloader_ai',
+  '🌍 ساخت بات مترجم': 'ai_translator',
+  '🎨 ساخت بات استودیو کاور': 'ai_image_prompt',
   '⬇️ ساخت بات دانلودر لینک': 'url_downloader_pro',
   '👁 ساخت بات عکس به متن OCR': 'ocr_text_extractor',
-  '🎙 ساخت بات ویس به متن AI': 'voice_transcriber',
+  '🎙 ساخت بات آرشیو ویس': 'voice_transcriber',
   '🧾 ساخت بات فاکتور ساز': 'invoice_receipt',
   '💼 ساخت بات CRM مشتری': 'crm_leads',
   '🤝 ساخت بات واسطه‌گر امن': 'escrow_mediator',
@@ -2076,9 +2097,9 @@ const MASTER_QUICK_MODE_BUTTONS: Record<string, BotModeId> = {
   '📒 ساخت بات یادداشت': 'note_vault',
   '📊 ساخت بات نظرسنجی': 'poll_voting',
   '🎓 ساخت بات آزمون آنلاین': 'quiz_academy',
-  '✍️ ساخت بات نویسنده AI': 'ai_writer',
-  '💻 ساخت بات کدنویسی AI': 'ai_coder',
-  '📑 ساخت بات خلاصه‌ساز AI': 'ai_summarizer',
+  '✍️ ساخت بات نویسنده': 'ai_writer',
+  '💻 ساخت بات ابزارک کدنویسی': 'ai_coder',
+  '📑 ساخت بات خلاصه‌ساز متن': 'ai_summarizer',
   '🏋️ ساخت بات ورزش و BMI': 'fitness_coach',
   '🍕 ساخت بات منوی رستوران': 'restaurant_menu',
   '📅 ساخت بات نوبت‌دهی': 'booking_clinic',
@@ -2153,11 +2174,11 @@ function _oldGetMasterKeyboard(isSuperAdmin: boolean) {
       { text: '🤝 ساخت بات واسطه‌گر امن', style: 'primary' },
     ]);
     rows.push([
-      { text: '🧠 ساخت بات هوش مصنوعی', style: 'primary' },
+      { text: '📲 ساخت بات ابزار متن و QR', style: 'primary' },
       { text: '👁 ساخت بات عکس به متن OCR', style: 'primary' },
     ]);
     rows.push([
-      { text: '🎙 ساخت بات ویس به متن AI', style: 'danger' },
+      { text: '🎙 ساخت بات آرشیو ویس', style: 'danger' },
       { text: '📈 ساخت بات مانیتورینگ سایت', style: 'primary' },
     ]);
     rows.push([
@@ -2175,13 +2196,10 @@ function _oldGetMasterKeyboard(isSuperAdmin: boolean) {
     { text: '💌 لینک ناشناس من', style: 'primary' },
   ]);
   rows.push([
-    { text: '🧠 هوش مصنوعی', style: 'primary' },
     { text: '📊 آمار من', style: 'success' },
-  ]);
-  rows.push([
     { text: '⚙️ تنظیمات', style: 'primary' },
-    { text: '🎧 پشتیبانی', style: 'danger' },
   ]);
+  rows.push([{ text: '🎧 پشتیبانی', style: 'danger' }]);
   rows.push([{ text: '📚 آموزش', style: 'primary' }]);
   return { keyboard: rows, resize_keyboard: true };
 }
@@ -2444,7 +2462,7 @@ export async function createChildFaoximaBot(params: {
     blueprint_specialist: blueprintInfo
       ? `🧩 به ربات تخصصی «${blueprintInfo.title}» (${params.shopName}) خوش آمدید!\n📂 دسته: ${blueprintInfo.categoryTitle}\n✨ ${blueprintInfo.desc}`
       : `🧩 به ربات تخصصی پیشرفته «${params.shopName}» خوش آمدید!`,
-    telegram_self_bot: `⚡ به ربات سلف پیشرفته «${params.shopName}» (مجموعه پمپ نت محمد) خوش آمدید!\n\n🛡 ضدحذف و ضدویرایش واقعی Business API، منشی هوشمند AI، ساعت زنده بیو، دستورات نقطه‌ای (.ping .time .font .anim) و خروجی سلف شخصی در اختیار شماست:`,
+    telegram_self_bot: `⚡ به ربات سلف پیشرفته «${params.shopName}» (مجموعه پمپ نت محمد) خوش آمدید!\n\n🛡 ضدحذف و ضدویرایش واقعی Business API، منشی خودکار، ساعت زنده بیو، دستورات نقطه‌ای (.ping .time .font .anim) و خروجی سلف شخصی در اختیار شماست:`,
     vpn_shop: `🛡 به فروشگاه تخصصی «${params.shopName}» خوش آمدید!\n\n⚡️ خرید آنی اشتراک، دریافت سرویس تست، مشاهده حجم و تمدید خودکار فقط از منوی زیر:`,
     proxy_bot: `⚡ به ربات رسمی پروکسی «${params.shopName}» خوش آمدید!\n\n🚀 برای اتصال فوری به تلگرام بدون نیاز به فیلترشکن، از دکمه‌های پروکسی شیشه‌ای زیر استفاده کنید:`,
     vip_proxy_hub: `⚡ به هاب پروکسی پرسرعت VIP «${params.shopName}» خوش آمدید!\n\n🛡 پروکسی‌های اختصاصی MTProto و SOCKS5 آماده اتصال با یک کلیک:`,
@@ -2458,8 +2476,8 @@ export async function createChildFaoximaBot(params: {
     game_center: `🎮 به کلاب بازی و رقابت «${params.shopName}» خوش آمدید!\n\n🪙 دوز آنلاین ۳×۳، سنگ‌کاغذقیچی، اسلات و کوییز بزنید و سکه جایزه بگیرید:`,
     giveaway_club: `🎁 به باشگاه جوایز و امتیاز «${params.shopName}» خوش آمدید!\n\n🪙 امتیاز جمع کنید و دوستان خود را دعوت کنید:`,
     anon_messenger: `💌 به ربات پیام‌رسان ناشناس «${params.shopName}» خوش آمدید!\n\n🔐 لینک اختصاصی ناشناس خود را بسازید یا بدون نام پیام ارسال کنید:`,
-    downloader_ai: `🧠 به دستیار هوش مصنوعی و ابزار QR «${params.shopName}» خوش آمدید!\n\n✨ سوال بپرسید، متن تولید کنید یا QR Code بسازید:`,
-    ai_translator: `🌍 به ربات مترجم و ویراستار هوشمند «${params.shopName}» خوش آمدید!\n\n✨ زبان مقصد را انتخاب کنید و متن را برای ترجمه فوری بفرستید:`,
+    downloader_ai: `📲 به ربات ابزار متن و ساخت QR «${params.shopName}» خوش آمدید!\n\n✨ متن یا لینک خود را برای ساخت QR Code ارسال کنید:`,
+    ai_translator: `🌍 به ربات مترجم چندزبانه «${params.shopName}» خوش آمدید!\n\n✨ زبان مقصد را انتخاب کنید و متن را بفرستید:`,
     support_ticketing: `🎧 به مرکز پشتیبانی «${params.shopName}» خوش آمدید!\n\n📩 برای ارسال پیام یا پیگیری تیکت خود از منوی زیر اقدام کنید:`,
     form_survey: `📋 به ربات فرم‌ساز و ثبت سفارش «${params.shopName}» خوش آمدید!\n\n📝 برای ثبت فرم یا درخواست جدید روی دکمه زیر بزنید:`,
     referral_contest: `👥 به ربات مسابقه‌ی زیرمجموعه‌گیری «${params.shopName}» خوش آمدید!\n\n🏆 لینک دعوت خود را بگیرید و به برترین دعوت‌کننده جایزه ببرید:`,
@@ -2471,9 +2489,9 @@ export async function createChildFaoximaBot(params: {
     note_vault: `📒 به ربات دفترچه یادداشت اختصاصی «${params.shopName}» خوش آمدید!\n\n🔐 یادداشت‌ها و متن‌های مهم خود را ذخیره و مدیریت کنید:`,
     poll_voting: `📊 به ربات نظرسنجی و رای‌گیری «${params.shopName}» خوش آمدید!\n\n🗳 در نظرسنجی‌های فعال شرکت کنید و نتایج زنده را ببینید:`,
     quiz_academy: `🎓 به ربات آزمون آنلاین و آموزش «${params.shopName}» خوش آمدید!\n\n📝 در آزمون شرکت کنید و امتیاز علمی خود را بالا ببرید:`,
-    ai_writer: `✍️ به ربات نویسنده و تولید محتوای AI «${params.shopName}» خوش آمدید!\n\n✨ موضوع را بنویسید تا کپشن، پست یا مقاله حرفه‌ای تحویل بگیرید:`,
-    ai_coder: `💻 به ربات دستیار برنامه‌نویسی و دیباگ AI «${params.shopName}» خوش آمدید!\n\n🛠 کد یا سوال برنامه‌نویسی خود را ارسال کنید:`,
-    ai_summarizer: `📑 به ربات خلاصه‌ساز هوشمند AI «${params.shopName}» خوش آمدید!\n\n📌 متن یا مقاله طولانی خود را بفرستید تا فوری خلاصه شود:`,
+    ai_writer: `✍️ به ربات نویسنده و تولید محتوای «${params.shopName}» خوش آمدید!\n\n✨ ابزارهای متن، کپشن و انتشار کانال در اختیار شماست:`,
+    ai_coder: `💻 به ربات ابزارک برنامه‌نویسی «${params.shopName}» خوش آمدید!\n\n🛠 کد یا متن خود را برای بررسی و قالب‌بندی ارسال کنید:`,
+    ai_summarizer: `📑 به ربات خلاصه‌ساز متن «${params.shopName}» خوش آمدید!\n\n📌 متن یا مقاله طولانی خود را ارسال کنید:`,
     fitness_coach: `🏋️ به ربات تناسب اندام و BMI «${params.shopName}» خوش آمدید!\n\n💪 قد و وزن خود را محاسبه کنید یا برنامه ورزشی بگیرید:`,
     restaurant_menu: `🍕 به منوی دیجیتال رستوران و کافه «${params.shopName}» خوش آمدید!\n\n🍽 منو را ببینید و سفارش خود را مستقیم ارسال کنید:`,
     booking_clinic: `📅 به سیستم نوبت‌دهی آنلاین «${params.shopName}» خوش آمدید!\n\n🕒 برای رزرو نوبت، دکمه ثبت نوبت را بزنید:`,
@@ -2484,12 +2502,12 @@ export async function createChildFaoximaBot(params: {
     horoscope_fal: `🔮 به ربات فال حافظ «${params.shopName}» خوش آمدید!\n\n✨ نیت کنید و دکمه «گرفتن فال حافظ» را بزنید:`,
     sticker_tool: `🖼 به ربات ابزار متن و QR «${params.shopName}» خوش آمدید!\n\n📲 متن یا لینک خود را بفرستید تا QR کد و کارت متن زیبا بسازیم:`,
     news_rss: `📰 به ربات خبرنامه و اطلاع‌رسانی «${params.shopName}» خوش آمدید!\n\n🗞 جدیدترین اخبار و اطلاعیه‌ها را همین‌جا بخوانید:`,
-    ai_image_prompt: `🎨 به ربات مهندس پرامپت عکس AI «${params.shopName}» خوش آمدید!\n\n✨ ایده خود را به فارسی یا انگلیسی بنویسید تا پرامپت حرفه‌ای Midjourney / Flux / Gemini تحویل بگیرید:`,
+    ai_image_prompt: `🎨 به استودیو طراحی و کاور «${params.shopName}» خوش آمدید!\n\n✨ قالب‌های آماده و ابزارهای متنی برای طراحی پست در اختیار شماست:`,
     invoice_receipt: `🧾 به ربات صدور فاکتور و پیش‌فاکتور «${params.shopName}» خوش آمدید!\n\n💼 فاکتور رسمی مشتری، مالیات، کد QR پیگیری و آرشیو فاکتورها را آنی بسازید:`,
     crm_leads: `💼 به ربات مدیریت مشتریان و سرنخ‌ها (CRM) «${params.shopName}» خوش آمدید!\n\n📊 مشتریان، شماره تماس، وضعیت پیگیری و یادداشت‌های فروش خود را مدیریت کنید:`,
     url_downloader_pro: `⬇️ به ربات دانلودر و استخراج لینک «${params.shopName}» خوش آمدید!\n\n🔗 لینک فایل یا صفحه وب را ارسال کنید تا لینک مستقیم، QR و متادیتا دریافت کنید:`,
-    ocr_text_extractor: `👁 به ربات استخراج هوشمند متن از عکس (OCR) «${params.shopName}» خوش آمدید!\n\n📷 عکس صفحه کتاب، جزوه یا سند را ارسال کنید تا متن کامل آن استخراج و تایپ شود:`,
-    voice_transcriber: `🎙 به ربات تبدیل ویس و صدا به متن AI «${params.shopName}» خوش آمدید!\n\n🗣 ویس یا فایل صوتی خود را بفرستید تا متن دقیق و خلاصه آن آماده شود:`,
+    ocr_text_extractor: `👁 به ربات استخراج متن از عکس (OCR) «${params.shopName}» خوش آمدید!\n\n📷 عکس صفحه کتاب، جزوه یا سند را ارسال کنید:`,
+    voice_transcriber: `🎙 به ربات آرشیو ویس و فایل صوتی «${params.shopName}» خوش آمدید!\n\n🗣 ویس یا فایل صوتی خود را بفرستید:`,
     password_2fa_gen: `🔐 به ربات ساخت رمز عبور امن و کد 2FA «${params.shopName}» خوش آمدید!\n\n🛡 رمزهای قدرتمند تصادفی بسازید یا کد ۶ رقمی TOTP خود را استخراج کنید:`,
     unit_converter_calc: `📐 به ربات تبدیل واحد و ماشین‌حساب علمی «${params.shopName}» خوش آمدید!\n\n🧮 عبارات ریاضی یا تبدیل طول، وزن، دما و ارز را سریع محاسبه کنید:`,
     habit_streak_tracker: `🔥 به ربات ردیاب عادت و استریک روزانه «${params.shopName}» خوش آمدید!\n\n🏆 عادت‌های روزانه بسازید، تیک بزنید و رکورد استریک خود را بالا ببرید:`,
@@ -2926,8 +2944,8 @@ export async function handleMasterBotUpdate(masterToken: string, update: Telegra
         await sendOrEditMasterMessage(masterToken, chatId, cbMsgId, {
           text:
             userLang === 'en'
-              ? '🔍 <b>Smart Template Search</b>\nType any keyword (e.g. <code>VPN</code>, <code>Channel</code>, <code>Store</code>, <code>AI</code>):'
-              : '🔍 <b>جستجوی هوشمند ربات و قالب</b>\nنام یا موضوع ربات مورد نظر را بنویسید (مثلاً: <code>VPN</code>، <code>کانال</code>، <code>پست</code>، <code>پروکسی</code>، <code>فروشگاه</code>، <code>هوش مصنوعی</code>):',
+              ? '🔍 <b>Smart Template Search</b>\nType any keyword (e.g. <code>VPN</code>, <code>Channel</code>, <code>Store</code>):'
+              : '🔍 <b>جستجوی هوشمند ربات و قالب</b>\nنام یا موضوع ربات مورد نظر را بنویسید (مثلاً: <code>VPN</code>، <code>کانال</code>، <code>پست</code>، <code>پروکسی</code>، <code>فروشگاه</code>):',
           parse_mode: 'HTML',
           reply_markup: {
             inline_keyboard: [
@@ -2988,7 +3006,6 @@ export async function handleMasterBotUpdate(masterToken: string, update: Telegra
             { text: userLang === 'en' ? '💌 Anon Messages' : '💌 پیام ناشناس', callback_data: 'mmenu:anon', style: 'danger' },
           ],
           [
-            { text: userLang === 'en' ? '🧠 AI Assistant' : '🧠 دستیار هوشمند', callback_data: 'mmenu:ai', style: 'primary' },
             { text: userLang === 'en' ? '📚 Full Guide' : '📚 راهنمای استفاده', callback_data: 'mmenu:help', style: 'success' },
           ],
           [
@@ -3077,7 +3094,7 @@ export async function handleMasterBotUpdate(masterToken: string, update: Telegra
             '• ♻️ <b>ارسال دائمی همیشگی:</b> تکرار خودکار هر ۱/۶/۱۲/۲۴ ساعت با حذف پست قبلی و سنجاق مجدد',
             '• ⏳ <b>حذف خودکار زمان‌دار:</b> پاک‌شدن خودکار تبلیغات پس از زمان مشخص',
             '• 📤 <b>فوروارد با حفظ دکمه‌ها:</b> اینلاین کوئری + ارسال مستقیم به کانال/گروه دیگر',
-            '• 🔒 <b>اسپویلر رسانه، واکنش زنده، کپشن‌ساز AI، نظرسنجی و انتشار همزمان</b>',
+            '• 🔒 <b>اسپویلر رسانه، واکنش زنده، فونت‌ساز، نظرسنجی و انتشار همزمان</b>',
           ].join('\n'),
           parse_mode: 'HTML',
           reply_markup: { inline_keyboard: studioRows },
@@ -3233,7 +3250,7 @@ export async function handleMasterBotUpdate(masterToken: string, update: Telegra
       if (sub === 'bp_search') {
         masterWizardState.set(tgKey, { step: 'master_bp_search' });
         await sendOrEditMasterMessage(masterToken, chatId, cbMsgId, {
-          text: '🔍 <b>جستجو در کاتالوگ ۱,۰۰۰ ربات تخصصی جهان</b>\nکلمه کلیدی (مثلاً: نوبت، حسابداری، کریپتو، فروشگاه، هوش مصنوعی، پزشک، باشگاه) را بنویسید:',
+          text: '🔍 <b>جستجو در کاتالوگ ۱,۰۰۰ ربات تخصصی جهان</b>\nکلمه کلیدی (مثلاً: نوبت، حسابداری، کریپتو، فروشگاه، پزشک، باشگاه) را بنویسید:',
           parse_mode: 'HTML',
           reply_markup: { inline_keyboard: [[{ text: userLang === 'en' ? '🏠 Cancel & Home' : '❌ انصراف و خانه', callback_data: 'mmenu:home', style: 'danger' }]] },
         });
@@ -3344,11 +3361,10 @@ export async function handleMasterBotUpdate(masterToken: string, update: Telegra
       }
 
       if (sub === 'ai') {
-        masterWizardState.set(tgKey, { step: 'ai_chat' });
         await sendOrEditMasterMessage(masterToken, chatId, cbMsgId, {
-          text: '🧠 <b>دستیار هوشمند POMP NET فعال شد</b>\n\nهر پرسش یا ایده‌ای درباره طراحی ربات، کدنویسی، تنظیم پنل‌ها یا متن‌های تبلیغاتی دارید بنویسید:\n<i>(برای خروج /start را بزنید)</i>',
+          text: buildMasterWelcomeText(userLang),
           parse_mode: 'HTML',
-          reply_markup: { inline_keyboard: [[{ text: userLang === 'en' ? '🏠 Home' : '🏠 خانه', callback_data: 'mmenu:home' }]] },
+          reply_markup: getMasterGlassKeyboard(isSuperAdmin, userLang),
         });
         return;
       }
@@ -4962,19 +4978,7 @@ export async function handleMasterBotUpdate(masterToken: string, update: Telegra
         `👤 نام نمایشی: <b>${user.full_name}</b>`,
         `🆔 شناسه تلگرام: <code>${isSuperAdmin ? '🔒 محرمانه (مالک کل سیستم)' : tgKey}</code>`,
         `🤖 سقف ربات همزمان: <b>${user.max_bots_limit}</b>`,
-        `🧠 سهمیه روزانه AI: <b>${user.ai_daily_limit}</b> پیام`,
       ].join('\n'),
-      parse_mode: 'HTML',
-      reply_markup: { inline_keyboard: [[{ text: '🏠 بازگشت به منوی شیشه‌ای', callback_data: 'mmenu:home', style: 'danger' }]] },
-    });
-    return;
-  }
-
-  if (text === '🧠 هوش مصنوعی') {
-    masterWizardState.set(tgKey, { step: 'ai_chat' });
-    await telegramApi(masterToken, 'sendMessage', {
-      chat_id: chatId,
-      text: '🧠 <b>دستیار هوشمند MOHAMMAD POMPNET فعال شد</b>\n━━━━━━━━━━━━━━━━━━━━━━\nهر پرسش یا ایده‌ای درباره طراحی ربات، کدنویسی، تنظیم پنل‌ها یا متن‌های تبلیغاتی دارید بنویسید:\n<i>(برای خروج /start را بزنید)</i>',
       parse_mode: 'HTML',
       reply_markup: { inline_keyboard: [[{ text: '🏠 بازگشت به منوی شیشه‌ای', callback_data: 'mmenu:home', style: 'danger' }]] },
     });
@@ -5157,7 +5161,7 @@ export async function handleMasterBotUpdate(masterToken: string, update: Telegra
     if (matches.length === 0) {
       await telegramApi(masterToken, 'sendMessage', {
         chat_id: chatId,
-        text: '❌ رباتی با این عبارت پیدا نشد. لطفاً واژه دیگری بنویسید (مثال: فروشگاه، هوش مصنوعی، پزشک، ارز، کتاب) یا /start بزنید:',
+        text: '❌ رباتی با این عبارت پیدا نشد. لطفاً واژه دیگری بنویسید (مثال: فروشگاه، پزشک، ارز، کتاب) یا /start بزنید:',
       });
       return;
     }
@@ -5644,7 +5648,7 @@ export function resolveEffectiveBotFlags(settings: Record<string, unknown> = {})
       proxyOn: false,
       gamesOn: false,
       anonOn: false,
-      aiOn: settings.ai_chat_enabled !== false,
+      aiOn: false,
       qrOn: typeof settings.qr_enabled === 'boolean' ? settings.qr_enabled : true,
       allowBuilderPromo: false,
     };
@@ -5670,7 +5674,7 @@ export function resolveEffectiveBotFlags(settings: Record<string, unknown> = {})
       proxyOn: false,
       gamesOn: false,
       anonOn: false,
-      aiOn: settings.ai_chat_enabled !== false,
+      aiOn: false,
       qrOn: false,
       allowBuilderPromo: false,
     };
@@ -5685,7 +5689,7 @@ export function resolveEffectiveBotFlags(settings: Record<string, unknown> = {})
       proxyOn: false,
       gamesOn: false,
       anonOn: false,
-      aiOn: settings.ai_chat_enabled !== false,
+      aiOn: false,
       qrOn: typeof settings.qr_enabled === 'boolean' ? settings.qr_enabled : true,
       allowBuilderPromo: false,
     };
@@ -5768,7 +5772,7 @@ export function resolveEffectiveBotFlags(settings: Record<string, unknown> = {})
     proxyOn: settings.proxy_enabled !== false,
     gamesOn: settings.games_enabled !== false,
     anonOn: settings.anon_chat_enabled !== false,
-    aiOn: settings.ai_chat_enabled !== false,
+    aiOn: false,
     qrOn: typeof settings.qr_enabled === 'boolean' ? settings.qr_enabled : true,
     allowBuilderPromo: Boolean(settings.allow_builder_promo) && publicCreation,
   };
@@ -5848,8 +5852,8 @@ function getChildReplyHomeKeyboard(isAdmin: boolean, settings: Record<string, un
     }
   } else if (botMode === 'ai_image_prompt') {
     rows.push([
-      { text: '🎨 ساخت پرامپت عکس AI', style: 'success' },
-      { text: '✨ پرامپت‌های آماده پرطرفدار', style: 'primary' },
+      { text: '🎨 استودیو طرح و کاور', style: 'success' },
+      { text: '✨ قالب‌های آماده پرطرفدار', style: 'primary' },
     ]);
   } else if (botMode === 'invoice_receipt') {
     rows.push([
@@ -5869,7 +5873,7 @@ function getChildReplyHomeKeyboard(isAdmin: boolean, settings: Record<string, un
   } else if (botMode === 'ocr_text_extractor') {
     rows.push([{ text: '👁 استخراج متن از عکس (OCR)', style: 'success' }]);
   } else if (botMode === 'voice_transcriber') {
-    rows.push([{ text: '🎙 تبدیل ویس به متن AI', style: 'danger' }]);
+    rows.push([{ text: '🎙 آرشیو ویس و فایل صوتی', style: 'danger' }]);
   } else if (botMode === 'password_2fa_gen') {
     rows.push([
       { text: '🔐 تولید رمز عبور قدرتمند', style: 'success' },
@@ -5973,22 +5977,22 @@ function getChildReplyHomeKeyboard(isAdmin: boolean, settings: Record<string, un
     ]);
   } else if (botMode === 'ai_writer') {
     rows.push([
-      { text: '✍️ کپشن و پست اینستاگرام AI', style: 'success' },
-      { text: '📝 مقاله و متن تبلیغاتی AI', style: 'primary' },
+      { text: '✍️ کپشن و پست اینستاگرام', style: 'success' },
+      { text: '📝 مقاله و متن تبلیغاتی', style: 'primary' },
     ]);
   } else if (botMode === 'ai_coder') {
     rows.push([
-      { text: '💻 تولید کد و دیباگ AI', style: 'success' },
-      { text: '⚡ بهینه‌سازی و توضیح کد', style: 'primary' },
+      { text: '💻 ابزارک کدنویسی', style: 'success' },
+      { text: '⚡ بهینه‌سازی و فرمت کد', style: 'primary' },
     ]);
   } else if (botMode === 'ai_summarizer') {
     rows.push([
-      { text: '📑 خلاصه‌سازی فوری متن AI', style: 'success' },
-      { text: '💡 استخراج نکات کلیدی AI', style: 'primary' },
+      { text: '📑 خلاصه‌سازی فوری متن', style: 'success' },
+      { text: '💡 استخراج نکات کلیدی', style: 'primary' },
     ]);
   } else if (botMode === 'fitness_coach') {
     rows.push([
-      { text: '🏋️ برنامه تمرین و تغذیه AI', style: 'success' },
+      { text: '🏋️ برنامه تمرین و تغذیه', style: 'success' },
       { text: '⚖️ محاسبه‌گر BMI و کالری', style: 'primary' },
     ]);
   } else if (botMode === 'restaurant_menu') {
@@ -6159,19 +6163,6 @@ function getChildReplyHomeKeyboard(isAdmin: boolean, settings: Record<string, un
   if (vpnOn) {
     extraRow.push({ text: '🌟 پنل نمایندگی', style: 'success' });
   }
-  if (
-    aiOn &&
-    botMode !== 'ai_translator' &&
-    botMode !== 'ai_writer' &&
-    botMode !== 'ai_coder' &&
-    botMode !== 'ai_summarizer' &&
-    botMode !== 'fitness_coach' &&
-    botMode !== 'ai_image_prompt' &&
-    botMode !== 'ocr_text_extractor' &&
-    botMode !== 'voice_transcriber'
-  ) {
-    extraRow.push({ text: '🧠 هوش مصنوعی', style: 'primary' });
-  }
   if (extraRow.length > 0) {
     rows.push(extraRow.slice(0, 3));
   }
@@ -6308,8 +6299,7 @@ function getChildGlassMainKeyboard(
     }
   } else if (botMode === 'ai_image_prompt') {
     rows.push([
-      { text: '🎨 ساخت پرامپت حرفه‌ای تصویر AI', callback_data: 'cmenu:ai_tool:img_prompt', style: 'success' },
-      { text: '✨ نمونه‌های آماده پرامپت', callback_data: 'cmenu:prompt_samples', style: 'primary' },
+      { text: '🎨 استودیو طرح و کاور', callback_data: 'cmenu:prompt_samples', style: 'success' },
     ]);
   } else if (botMode === 'invoice_receipt') {
     rows.push([
@@ -6329,7 +6319,7 @@ function getChildGlassMainKeyboard(
   } else if (botMode === 'ocr_text_extractor') {
     rows.push([{ text: '👁 ارسال عکس و استخراج متن OCR', callback_data: 'cmenu:ocr_prompt', style: 'success' }]);
   } else if (botMode === 'voice_transcriber') {
-    rows.push([{ text: '🎙 ارسال ویس/صدا و تبدیل به متن', callback_data: 'cmenu:voice_prompt', style: 'danger' }]);
+    rows.push([{ text: '🎙 ارسال ویس/صدا', callback_data: 'cmenu:voice_prompt', style: 'danger' }]);
   } else if (botMode === 'password_2fa_gen') {
     rows.push([
       { text: '🔐 تولید فوری رمز عبور امن', callback_data: 'cmenu:pass_gen', style: 'success' },
@@ -6432,23 +6422,19 @@ function getChildGlassMainKeyboard(
     ]);
   } else if (botMode === 'ai_writer') {
     rows.push([
-      { text: '✍️ تولید کپشن و پست اینستاگرام', callback_data: 'cmenu:ai_tool:writer_caption', style: 'success' },
-      { text: '📝 نگارش مقاله و متن تبلیغاتی', callback_data: 'cmenu:ai_tool:writer_article', style: 'primary' },
+      { text: '👑 مرکز نشر شیشه‌ای و کپشن', callback_data: 'cmenu:studio_home', style: 'success' },
     ]);
   } else if (botMode === 'ai_coder') {
     rows.push([
-      { text: '💻 تولید کد و رفع خطا AI', callback_data: 'cmenu:ai_tool:coder_debug', style: 'success' },
-      { text: '⚡ توضیح و بهینه‌سازی کد', callback_data: 'cmenu:ai_tool:coder_review', style: 'primary' },
+      { text: '📊 آمار و وضعیت ربات', callback_data: 'cmenu:profile', style: 'primary' },
     ]);
   } else if (botMode === 'ai_summarizer') {
     rows.push([
-      { text: '📑 خلاصه‌سازی سریع متن', callback_data: 'cmenu:ai_tool:sum_brief', style: 'success' },
-      { text: '💡 استخراج نکات کلیدی', callback_data: 'cmenu:ai_tool:sum_bullets', style: 'primary' },
+      { text: '📊 آمار و وضعیت ربات', callback_data: 'cmenu:profile', style: 'primary' },
     ]);
   } else if (botMode === 'fitness_coach') {
     rows.push([
-      { text: '🏋️ طراحی برنامه تمرین و رژیم AI', callback_data: 'cmenu:ai_tool:fit_plan', style: 'success' },
-      { text: '⚖️ محاسبه دقیق BMI و وزن ایده آل', callback_data: 'cmenu:bmi_calc', style: 'primary' },
+      { text: '⚖️ محاسبه دقیق BMI و وزن ایده آل', callback_data: 'cmenu:bmi_calc', style: 'success' },
     ]);
   } else if (botMode === 'restaurant_menu') {
     rows.push([
@@ -6620,19 +6606,6 @@ function getChildGlassMainKeyboard(
   }
 
   const extraItems: TgInlineButton[] = [];
-  if (
-    aiOn &&
-    botMode !== 'ai_translator' &&
-    botMode !== 'ai_writer' &&
-    botMode !== 'ai_coder' &&
-    botMode !== 'ai_summarizer' &&
-    botMode !== 'fitness_coach' &&
-    botMode !== 'ai_image_prompt' &&
-    botMode !== 'ocr_text_extractor' &&
-    botMode !== 'voice_transcriber'
-  ) {
-    extraItems.push({ text: '🧠 دستیار هوش مصنوعی', callback_data: 'cmenu:ai', style: 'primary' });
-  }
   if (isVpnMode) {
     extraItems.push({ text: '📜 قوانین سرویس', callback_data: 'cmenu:rules', style: 'primary' });
   }
@@ -7737,7 +7710,7 @@ function buildStudioPanelPayload(draft: ChannelPostDraft, shopName: string, botI
     ],
     [
       { text: '🔵 🎨 قالب‌های آماده من', callback_data: 'cmenu:studio_sample_menu', style: 'primary' },
-      { text: '🔴 🧠 متن و هوش مصنوعی', callback_data: 'cmenu:studio_ai_text_hub', style: 'danger' },
+      { text: '🔴 ✍️ متن و فونت‌ساز حرفه‌ای', callback_data: 'cmenu:studio_ai_text_hub', style: 'danger' },
     ],
     [
       { text: '🔴 ⚙️ تنظیمات و افکت پست', callback_data: 'cmenu:studio_settings_panel', style: 'danger' },
@@ -8266,7 +8239,6 @@ async function executeSelfDotCommand(params: {
       '• <code>.font متن</code> — تبدیل به ۵ فونت شیک Unicode',
       '• <code>.anim متن</code> — انیمیشن زنده ویرایش پیام',
       '• <code>.bold متن</code> · <code>.mono متن</code> — قالب‌بندی فوری',
-      '• <code>.ai سوال</code> — پاسخ هوشمند فوری AI',
       '• <code>.qr متن</code> — ساخت عکس QR Code',
       '• <code>.crypto</code> — نرخ لحظه‌ای بیت‌کوین/تتر/تون',
       '• <code>.weather شهر</code> — آب‌وهوای زنده شهر',
@@ -9835,15 +9807,11 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
             statusLines.push(`💌 پیام و لینک ناشناس: ${anonOn ? '🟢 فعال' : '🔴 غیرفعال'}`);
             kbRows.push([{ text: `💌 پیام ناشناس (${anonOn ? 'روشن' : 'خاموش'})`, callback_data: 'adm_feat_toggle:anon', style: anonOn ? 'success' : 'danger' }]);
           } else if (botMode === 'downloader_ai' || botMode === 'ai_translator') {
-            statusLines.push(`🧠 هوش مصنوعی / ترجمه: ${aiOn ? '🟢 فعال' : '🔴 غیرفعال'}`);
-            const aiRow: TgInlineButton[] = [
-              { text: `🧠 هوش مصنوعی (${aiOn ? 'روشن' : 'خاموش'})`, callback_data: 'adm_feat_toggle:ai_chat', style: aiOn ? 'success' : 'primary' },
-            ];
+            statusLines.push(`✍️ ابزارهای متن و مبدل: 🟢 فعال`);
             if (botMode === 'downloader_ai') {
               statusLines.push(`📲 ابزار ساخت QR کد: ${qrOn ? '🟢 فعال' : '🔴 غیرفعال'}`);
-              aiRow.push({ text: `📲 ابزار QR (${qrOn ? 'روشن' : 'خاموش'})`, callback_data: 'adm_feat_toggle:qr', style: qrOn ? 'success' : 'danger' });
+              kbRows.push([{ text: `📲 ابزار QR (${qrOn ? 'روشن' : 'خاموش'})`, callback_data: 'adm_feat_toggle:qr', style: qrOn ? 'success' : 'danger' }]);
             }
-            kbRows.push(aiRow);
           } else if (botMode === 'file_uploader') {
             statusLines.push(`📲 ابزار ساخت QR کد: ${qrOn ? '🟢 فعال' : '🔴 غیرفعال'}`);
             kbRows.push([{ text: `📲 ابزار QR (${qrOn ? 'روشن' : 'خاموش'})`, callback_data: 'adm_feat_toggle:qr', style: qrOn ? 'success' : 'danger' }]);
@@ -9856,8 +9824,7 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
             `⚡ بخش پروکسی تلگرام: ${proxyOn ? '🟢 فعال' : '🔴 غیرفعال'}`,
             `📲 ابزار ساخت QR کد: ${qrOn ? '🟢 فعال' : '🔴 غیرفعال'}`,
             `🎮 بازی و سرگرمی و سکه: ${gamesOn ? '🟢 فعال' : '🔴 غیرفعال'}`,
-            `💌 پیام و لینک ناشناس: ${anonOn ? '🟢 فعال' : '🔴 غیرفعال'}`,
-            `🧠 گفتگوی هوش مصنوعی: ${aiOn ? '🟢 فعال' : '🔴 غیرفعال'}`
+            `💌 پیام و لینک ناشناس: ${anonOn ? '🟢 فعال' : '🔴 غیرفعال'}`
           );
           kbRows.push(
             [
@@ -9873,7 +9840,6 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
               { text: `💌 پیام ناشناس (${anonOn ? 'روشن' : 'خاموش'})`, callback_data: 'adm_feat_toggle:anon', style: anonOn ? 'success' : 'danger' },
             ],
             [
-              { text: `🧠 هوش مصنوعی (${aiOn ? 'روشن' : 'خاموش'})`, callback_data: 'adm_feat_toggle:ai_chat', style: aiOn ? 'success' : 'primary' },
               { text: `🛠 تعمیرات (${maintOn ? 'روشن' : 'خاموش'})`, callback_data: 'adm_feat_toggle:maint', style: maintOn ? 'danger' : 'primary' },
             ]
           );
@@ -11216,7 +11182,7 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
           sum_brief: '📑 متن طولانی یا مقاله خود را بفرستید تا خلاصه کوتاه و دقیق ارائه دهم:',
           sum_bullets: '💡 متن خود را بفرستید تا نکات کلیدی آن را تیتروار استخراج کنم:',
           fit_plan: '🏋️ سن، قد، وزن و هدف ورزشی خود را بنویسید تا برنامه تمرینی و تغذیه اختصاصی طراحی کنم:',
-          img_prompt: '🎨 سوژه تصویر مورد نظرتان را به فارسی یا انگلیسی بنویسید تا پرامپت حرفه‌ای Midjourney / Flux / Dall-E برایتان طراحی کنم:',
+          img_prompt: '🎨 سوژه تصویر مورد نظرتان را بنویسید تا قالب شرح تصویر استاندارد آماده شود:',
         };
         await telegramApi(token, 'sendMessage', {
           chat_id: chatId,
@@ -11588,7 +11554,7 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
         childCustomerStep.set(stepKey, 'adm_studio_ai_text');
         await telegramApi(token, 'sendMessage', {
           chat_id: chatId,
-          text: '🧠 موضوع پست کانال را بنویسید تا هوش مصنوعی یک کپشن جذاب و حرفه‌ای برای کانال برایتان بنویسد و در پیش‌نویس قرار دهد:',
+          text: '✍️ موضوع پست کانال را بنویسید تا یک کپشن جذاب و حرفه‌ای برای پیش‌نویس کانال آماده شود:',
           reply_markup: { inline_keyboard: [[{ text: '🔙 بازگشت به مرکز نشر', callback_data: 'cmenu:studio_home', style: 'danger' }]] },
         });
         return;
@@ -12009,60 +11975,18 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
         await telegramApi(token, 'sendMessage', {
           chat_id: chatId,
           text: [
-            '🧠 <b>دستیار هوشمند AI نویسنده و ویرایشگر پست کانال</b>',
+            '✍️ <b>ابزارهای نویسندگی و ویرایشگر پست کانال</b>',
             '━━━━━━━━━━━━━━━━━━━━━━',
             'یکی از قابلیت‌های زیر را انتخاب کنید:',
           ].join('\n'),
           parse_mode: 'HTML',
           reply_markup: {
             inline_keyboard: [
-              [{ text: '✍️ تولید کپشن صفر تا صد از موضوع', callback_data: 'cmenu:studio_ai_text', style: 'success' }],
-              [
-                { text: '✨ بازنویسی لوکس و حرفه‌ای متن فعلی', callback_data: 'cmenu:studio_ai_action:polish', style: 'primary' },
-                { text: '#️⃣ تولید هشتگ و فراخوان (CTA)', callback_data: 'cmenu:studio_ai_action:tags' },
-              ],
-              [
-                { text: '🇬🇧 ترجمه به انگلیسی روان', callback_data: 'cmenu:studio_ai_action:en' },
-                { text: '🇸🇦 ترجمه به عربی روان', callback_data: 'cmenu:studio_ai_action:ar' },
-              ],
+              [{ text: '✍️ ویرایش کپشن / متن پست', callback_data: 'cmenu:studio_text', style: 'success' }],
+              [{ text: '🔤 فونت‌ساز و فرمت HTML', callback_data: 'cmenu:studio_text_tools', style: 'primary' }],
               [{ text: '🔙 بازگشت به مرکز نشر', callback_data: 'cmenu:studio_home', style: 'danger' }],
             ],
           },
-        });
-        return;
-      }
-
-      if (action.startsWith('studio_ai_action:') && isAdmin) {
-        const modeKey = action.split(':')[1];
-        const draft = getStudioDraft(stepKey, settings);
-        const sourceText = draft.caption || bot.shop_name;
-        const promptMap: Record<string, string> = {
-          polish: `Rewrite and polish this Telegram channel post in engaging Persian HTML (use <b> and emojis tastefully, keep meaning accurate):\n${sourceText}`,
-          en: `Translate and adapt this Telegram channel post cleanly into natural English with Telegram HTML formatting:\n${sourceText}`,
-          ar: `Translate and adapt this Telegram channel post cleanly into natural Arabic with Telegram HTML formatting:\n${sourceText}`,
-          tags: `Generate 5-7 relevant, high-reach Persian and English #hashtags (space-separated only) for this post:\n${sourceText}`,
-        };
-        const provider = (getSetting('ai_provider', 'gemini') as AiProviderId) || 'gemini';
-        const model = getSetting('ai_model', 'gemini-4-hydrogen');
-        const aiRes = await runRealAiCompletion({
-          provider,
-          model,
-          mode: 'assistant',
-          prompt: promptMap[modeKey] || promptMap.polish,
-        });
-        if (aiRes.ok && aiRes.text) {
-          if (modeKey === 'tags') {
-            draft.eduTags = aiRes.text.trim();
-          } else {
-            draft.caption = aiRes.text.trim();
-          }
-        }
-        const panel = buildStudioPanelPayload(draft, bot.shop_name);
-        await telegramApi(token, 'sendMessage', {
-          chat_id: chatId,
-          text: aiRes.ok ? `🧠✅ <b>تغییرات AI با موفقیت اعمال شد!</b>\n\n${panel.text}` : `⚠️ ${aiRes.error}`,
-          parse_mode: 'HTML',
-          reply_markup: panel.reply_markup,
         });
         return;
       }
@@ -12202,23 +12126,22 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
         await telegramApi(token, 'sendMessage', {
           chat_id: chatId,
           text: [
-            '🧠 <b>مرکز نویسندگی، فونت‌ساز و هوش مصنوعی POMP NET</b>',
+            '✍️ <b>مرکز نویسندگی و فونت‌ساز POMP NET</b>',
             '━━━━━━━━━━━━━━━━━━━━━━',
-            'تمامی ابزارهای ویرایش متن، کپشن‌ساز هوش مصنوعی، نقل‌قول و لینک‌شمار با چیدمان منظم و رنگی:',
+            'تمامی ابزارهای ویرایش متن، فونت‌ساز HTML، نقل‌قول و لینک‌شمار با چیدمان منظم و رنگی:',
           ].join('\n'),
           parse_mode: 'HTML',
           reply_markup: {
             inline_keyboard: [
               [
                 { text: '✍️ ویرایش کپشن / متن', callback_data: 'cmenu:studio_text', style: 'primary' },
-                { text: '🧠 مرکز هوش مصنوعی AI', callback_data: 'cmenu:studio_ai_hub', style: 'success' },
-              ],
-              [
                 { text: '🔤 فونت‌ساز و فرمت HTML', callback_data: 'cmenu:studio_text_tools', style: 'danger' },
-                { text: '📚 فرمت آموزشی (نقل‌قول)', callback_data: 'cmenu:studio_edu_compose', style: 'primary' },
               ],
               [
+                { text: '📚 فرمت آموزشی (نقل‌قول)', callback_data: 'cmenu:studio_edu_compose', style: 'primary' },
                 { text: '📊 ردیاب کلیک روی دکمه‌ها', callback_data: 'cmenu:studio_track_links', style: 'success' },
+              ],
+              [
                 { text: '🗂 پست‌های ذخیره‌شده', callback_data: 'cmenu:studio_saved', style: 'danger' },
               ],
               [{ text: '🔙 بازگشت به مرکز نشر', callback_data: 'cmenu:studio_home', style: 'primary' }],
@@ -13741,7 +13664,6 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
             { text: `🏷 ساعت اسم: ${clockName ? '🟢' : '🔴'}`, callback_data: 'cmenu:self_toggle:clock_name', style: clockName ? 'success' : 'primary' },
           ]);
           rows.push([
-            { text: `🤖 منشی AI: ${aiSec ? '🟢' : '🔴'}`, callback_data: 'cmenu:self_toggle:ai_secretary', style: aiSec ? 'success' : 'primary' },
             { text: `🌙 منشی AFK: ${afkOn ? '🟢' : '🔴'}`, callback_data: 'cmenu:self_toggle:afk_mode', style: afkOn ? 'success' : 'primary' },
           ]);
           rows.push([
@@ -13776,7 +13698,7 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
             `🔗 Business API فعال: <b>${bizCount}</b> | 🕰 ساعت تهران: <b>${formatTehranClockParts().timeStyled}</b>`,
             '',
             '💬 <b>دستورات نقطه‌ای روی اکانت شخصی شما (Saved Messages و هر چتی):</b>',
-            '<code>.ping</code> · <code>.time</code> · <code>.bold</code> · <code>.mono</code> · <code>.anim</code> · <code>.ai</code> · <code>.tr</code> · <code>.sum</code> · <code>.save</code> · <code>.tagall</code> · <code>.spam</code> · <code>.clock</code> · <code>.nameclock</code> · <code>.antidel</code> · <code>.antiedit</code> · <code>.ttl</code> · <code>.ghost</code> · <code>.help</code>',
+            '<code>.ping</code> · <code>.time</code> · <code>.bold</code> · <code>.mono</code> · <code>.anim</code> · <code>.tr</code> · <code>.save</code> · <code>.tagall</code> · <code>.spam</code> · <code>.clock</code> · <code>.nameclock</code> · <code>.antidel</code> · <code>.antiedit</code> · <code>.ttl</code> · <code>.ghost</code> · <code>.help</code>',
           ].join('\n'),
           parse_mode: 'HTML',
           reply_markup: { inline_keyboard: rows },
@@ -13927,7 +13849,7 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
             '━━━━━━━━━━━━━━━━━━━━━━',
             '1️⃣ در تلگرام وارد <b>Settings ← Telegram Business ← Chatbots</b> شوید.',
             `2️⃣ یوزرنیم این ربات (<code>@${bot.bot_username}</code>) را اضافه و دسترسی‌های پاسخگویی را تایید کنید.`,
-            '3️⃣ بلافاصله این ربات روی اکانت شخصی شما متصل می‌شود و قابلیت‌های <b>ضدحذف، ضدویرایش، منشی هوش مصنوعی و دستورات نقطه‌ای (.ping / .time / .ai)</b> بدون نیاز به لاگین فعال می‌شوند!',
+            '3️⃣ بلافاصله این ربات روی اکانت شخصی شما متصل می‌شود و قابلیت‌های <b>ضدحذف، ضدویرایش، منشی AFK و دستورات نقطه‌ای (.ping / .time / .tr)</b> بدون نیاز به لاگین فعال می‌شوند!',
             '',
             '📱 اگر اکانت پرمیوم ندارید یا می‌خواهید مستقیم با شماره و کد تایید سلف دائمی بسازید، از دکمه «📱 اتصال با شماره و کد» استفاده کنید.',
           ].join('\n'),
@@ -13975,7 +13897,7 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
             '• <code>Photorealistic luxury espresso bar in rain, warm tungsten reflections, Leica M11 35mm f/1.4 --ar 16:9</code>',
           ].join('\n'),
           parse_mode: 'HTML',
-          reply_markup: { inline_keyboard: [[{ text: '🎨 ساخت پرامپت اختصاصی AI', callback_data: 'cmenu:ai_tool:img_prompt', style: 'success' }]] },
+          reply_markup: { inline_keyboard: [[{ text: '🏠 بازگشت به منوی شیشه‌ای', callback_data: 'cmenu:home', style: 'danger' }]] },
         });
         return;
       }
@@ -14057,7 +13979,7 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
         childCustomerStep.set(stepKey, 'awaiting_ocr_media');
         await telegramApi(token, 'sendMessage', {
           chat_id: chatId,
-          text: '👁 یک <b>عکس</b> (صفحه کتاب، اسکرین‌شات، کارت ویزیت، سند یا فاکتور) بفرستید تا هوش مصنوعی کل متن داخل تصویر را دقیق استخراج و مرتب کند:',
+          text: '👁 یک <b>عکس</b> (صفحه کتاب، اسکرین‌شات، کارت ویزیت، سند یا فاکتور) بفرستید تا متن آن بررسی و ذخیره شود:',
           parse_mode: 'HTML',
         });
         return;
@@ -14067,7 +13989,7 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
         childCustomerStep.set(stepKey, 'awaiting_voice_media');
         await telegramApi(token, 'sendMessage', {
           chat_id: chatId,
-          text: '🎙 یک <b>ویس (پیام صوتی)</b> یا فایل صوتی ارسال کنید تا هوش مصنوعی آن را با دقت بالا تایپ و خلاصه‌سازی کند:',
+          text: '🎙 یک <b>ویس (پیام صوتی)</b> یا فایل صوتی ارسال کنید تا در آرشیو ثبت و مدیریت شود:',
           parse_mode: 'HTML',
         });
         return;
@@ -14396,7 +14318,7 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
         childCustomerStep.set(stepKey, 'adm_event_add');
         await telegramApi(token, 'sendMessage', {
           chat_id: chatId,
-          text: '🎟 عنوان و زمان/مکان رویداد را ارسال کنید:\n<code>همایش هوش مصنوعی | پنجشنبه ساعت ۱۸ - آنلاین</code>',
+          text: '🎟 عنوان و زمان/مکان رویداد را ارسال کنید:\n<code>همایش طراحی وب | پنجشنبه ساعت ۱۸ - آنلاین</code>',
           parse_mode: 'HTML',
         });
         return;
@@ -16946,11 +16868,11 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
     return;
   }
 
-  if (text === '🧠 هوش مصنوعی' && effFlags.aiOn) {
+  if (text === '🧠 ابزار متن' && effFlags.aiOn) {
     childCustomerStep.set(stepKey, 'child_ai_chat');
     await telegramApi(token, 'sendMessage', {
       chat_id: chatId,
-      text: '🧠 دستیار هوشمند فعال شد!\nهر سوالی دارید بنویسید تا پاسخ دهم (برای بازگشت به منو /start بزنید):',
+      text: '✍️ بخش متن و ابزار فعال شد (برای بازگشت به منو /start بزنید):',
     });
     return;
   }
@@ -17318,28 +17240,28 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
   }
 
   if (
-    (text === '✍️ کپشن و پست اینستاگرام AI' ||
-      text === '📝 مقاله و متن تبلیغاتی AI' ||
-      text === '💻 تولید کد و دیباگ AI' ||
+    (text === '✍️ کپشن و پست اینستاگرام' ||
+      text === '📝 مقاله و متن تبلیغاتی' ||
+      text === '💻 تولید کد و دیباگ' ||
       text === '⚡ بهینه‌سازی و توضیح کد' ||
-      text === '📑 خلاصه‌سازی فوری متن AI' ||
-      text === '💡 استخراج نکات کلیدی AI' ||
-      text === '🏋️ برنامه تمرین و تغذیه AI') &&
+      text === '📑 خلاصه‌سازی فوری متن' ||
+      text === '💡 استخراج نکات کلیدی' ||
+      text === '🏋️ برنامه تمرین و تغذیه') &&
     effFlags.aiOn
   ) {
     const mapType: Record<string, string> = {
-      '✍️ کپشن و پست اینستاگرام AI': 'writer_caption',
-      '📝 مقاله و متن تبلیغاتی AI': 'writer_article',
-      '💻 تولید کد و دیباگ AI': 'coder_debug',
+      '✍️ کپشن و پست اینستاگرام': 'writer_caption',
+      '📝 مقاله و متن تبلیغاتی': 'writer_article',
+      '💻 تولید کد و دیباگ': 'coder_debug',
       '⚡ بهینه‌سازی و توضیح کد': 'coder_review',
-      '📑 خلاصه‌سازی فوری متن AI': 'sum_brief',
-      '💡 استخراج نکات کلیدی AI': 'sum_bullets',
-      '🏋️ برنامه تمرین و تغذیه AI': 'fit_plan',
+      '📑 خلاصه‌سازی فوری متن': 'sum_brief',
+      '💡 استخراج نکات کلیدی': 'sum_bullets',
+      '🏋️ برنامه تمرین و تغذیه': 'fit_plan',
     };
     childCustomerStep.set(stepKey, `awaiting_ai_tool:${mapType[text]}`);
     await telegramApi(token, 'sendMessage', {
       chat_id: chatId,
-      text: `🧠 حالت «${text}» فعال شد. موضوع، متن یا مشخصات خود را بفرستید:`,
+      text: `✍️ حالت «${text}» فعال شد. موضوع، متن یا مشخصات خود را بفرستید:`,
     });
     return;
   }
@@ -17762,9 +17684,9 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
     return;
   }
 
-  if (text === '🎨 ساخت پرامپت عکس AI' && effFlags.aiOn) {
+  if (text === '🎨 ساخت پرامپت عکس' && effFlags.aiOn) {
     childCustomerStep.set(stepKey, 'awaiting_ai_tool:img_prompt');
-    await telegramApi(token, 'sendMessage', { chat_id: chatId, text: '🎨 ایده یا سوژه تصویر مورد نظرتان را بنویسید تا پرامپت حرفه‌ای بسازم:' });
+    await telegramApi(token, 'sendMessage', { chat_id: chatId, text: '🎨 ایده یا سوژه تصویر مورد نظرتان را بنویسید:' });
     return;
   }
 
@@ -17827,7 +17749,7 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
     return;
   }
 
-  if (text === '🎙 تبدیل ویس به متن AI') {
+  if (text === '🎙 تبدیل ویس به متن') {
     childCustomerStep.set(stepKey, 'awaiting_voice_media');
     await telegramApi(token, 'sendMessage', { chat_id: chatId, text: '🎙 ویس یا فایل صوتی خود را ارسال کنید تا به متن تبدیل شود:' });
     return;
@@ -19598,7 +19520,7 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
           `👤 اکانت: <b>${codeRes.meta?.firstName || ''}</b> (${codeRes.meta?.username ? `@${codeRes.meta.username}` : maskPhone(codeRes.meta?.phone || '')})`,
           '📡 وضعیت: <b>🟢 آنلاین دائمی ۲۴/۷ روی سرور</b>',
           '',
-          '⚡ از الان در هر چتی (یا Saved Messages) دستورات <code>.panel</code>، <code>.ping</code>، <code>.time</code>، <code>.clock on</code>، <code>.nameclock on</code>، <code>.antidel on</code>، <code>.ai</code>، <code>.save</code> و ... برایتان کار می‌کنند!',
+          '⚡ از الان در هر چتی (یا Saved Messages) دستورات <code>.panel</code>، <code>.ping</code>، <code>.time</code>، <code>.clock on</code>، <code>.nameclock on</code>، <code>.antidel on</code>، <code>.save</code> و ... برایتان کار می‌کنند!',
         ].join('\n'),
         parse_mode: 'HTML',
         reply_markup: { inline_keyboard: [[{ text: '⚡ باز کردن مرکز فرماندهی سلف‌پنل', callback_data: 'cmenu:self_panel', style: 'success' }]] },
@@ -21405,9 +21327,19 @@ class TelegramBotOrchestrator {
 
   private startWatchdog(): void {
     if (this.watchdogTimer) clearInterval(this.watchdogTimer);
+    let cycleCount = 0;
     this.watchdogTimer = setInterval(() => {
       try {
+        cycleCount += 1;
         const now = Date.now();
+        // Lock 24/7 idle persistence and restore any user bots from permanent registry
+        if (cycleCount % 6 === 1) {
+          setSetting('permanent_active_mode', 'true');
+          setSetting('master_bot_manual_stop', 'false');
+          setSetting('registration_enabled', 'false');
+          restorePermanentBotsRegistry();
+          syncPermanentBotsRegistry();
+        }
         // 1. MASTER BOT WATCHDOG & AUTO-HEAL
         const masterToken = getActiveMasterBotToken();
         if (masterToken && !this.startingMaster) {

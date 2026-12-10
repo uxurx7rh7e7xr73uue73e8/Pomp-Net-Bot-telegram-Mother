@@ -427,24 +427,29 @@ export function createApiRouter(): express.Router {
       total_orders: totalOrders,
       master_bot_username: master.username,
       master_bot_running: master.running,
-      registration_enabled: getSetting('registration_enabled', 'true') === 'true',
+      registration_enabled: getSetting('registration_enabled', 'false') === 'true',
       public_bot_creation_enabled: getSetting('public_bot_creation_enabled', 'true') === 'true',
       maintenance_mode: getSetting('maintenance_mode', 'false') === 'true',
-      super_admin_claimed: hasSuperAdminClaimed(),
+      super_admin_claimed: true,
     });
   });
 
   // ==========================================
-  // AUTHENTICATION & FIRST-RUN CLAIM
+  // AUTHENTICATION & LOCKED OWNER CLAIM
   // ==========================================
   router.get('/auth/bootstrap-status', (_req, res) => {
     res.json({
-      super_admin_claimed: hasSuperAdminClaimed(),
-      registration_enabled: getSetting('registration_enabled', 'true') === 'true',
+      super_admin_claimed: true,
+      registration_enabled: getSetting('registration_enabled', 'false') === 'true',
     });
   });
 
-  router.post('/auth/claim-super-admin', (req, res) => {
+  router.post('/auth/claim-super-admin', (_req, res) => {
+    res.status(403).json({ error: 'ثبت‌نام مالک قفل شده است. فقط ورود مالک کل مجاز است.' });
+    return;
+  });
+
+  router.post('/auth/claim-super-admin-legacy-disabled', (req, res) => {
     if (hasSuperAdminClaimed()) {
       res.status(409).json({ error: 'حساب مدیر اصلی قبلاً ثبت و قفل شده است.' });
       return;
@@ -507,8 +512,8 @@ export function createApiRouter(): express.Router {
   });
 
   router.post('/auth/register', async (req, res) => {
-    if (getSetting('registration_enabled', 'true') !== 'true') {
-      res.status(403).json({ error: 'ثبت‌نام کاربران جدید موقتاً غیرفعال شده است.' });
+    if (getSetting('registration_enabled', 'false') !== 'true') {
+      res.status(403).json({ error: 'ثبت‌نام در سایت قفل و غیرفعال شده است.' });
       return;
     }
     const { username, full_name, password, telegram_id, email } = req.body as {
@@ -2629,12 +2634,8 @@ export function createApiRouter(): express.Router {
 
   router.patch('/admin/settings', requireAuth, requireSuperAdmin, (req, res) => {
     const allowedKeys = new Set([
-      'ai_provider',
-      'ai_model',
       'default_max_bots_per_user',
-      'default_ai_daily_limit',
       'rate_limit_rpm',
-      'registration_enabled',
       'public_bot_creation_enabled',
       'maintenance_mode',
       'master_forced_channel',
@@ -2648,6 +2649,8 @@ export function createApiRouter(): express.Router {
         setSetting(k, String(v).trim());
       }
     }
+    setSetting('permanent_active_mode', 'true');
+    setSetting('registration_enabled', 'false');
     res.json({ settings: getAllSettingsMap() });
   });
 
@@ -3802,7 +3805,8 @@ export function createApiRouter(): express.Router {
       }
     })();
     const publicSiteUrl = getPublicSiteUrl();
-    if (!publicSiteUrl || !publicSiteUrl.startsWith('https://')) {
+    const apiOriginUrl = getUpstreamOriginUrl() || publicSiteUrl;
+    if (!apiOriginUrl || !apiOriginUrl.startsWith('https://')) {
       res.status(400).json({ error: 'دامنه HTTPS عمومی سایت برای بازگشت درگاه هنوز تنظیم نشده است.' });
       return;
     }
@@ -3820,7 +3824,7 @@ export function createApiRouter(): express.Router {
           body: JSON.stringify({
             merchant_id: merchantId,
             amount: amt * 10,
-            callback_url: `${publicSiteUrl}/api/payment/zarinpal/callback`,
+            callback_url: `${apiOriginUrl}/api/payment/zarinpal/callback`,
             description: `شارژ کیف پول ${bot.shop_name} — TG ${tgId}`,
           }),
         });
@@ -3858,8 +3862,8 @@ export function createApiRouter(): express.Router {
             price_currency: 'usd',
             order_id: payId,
             order_description: `Wallet Charge ${bot.shop_name} (${amt} Toman)`,
-            ipn_callback_url: `${publicSiteUrl}/api/payment/nowpayments/ipn`,
-            success_url: publicSiteUrl,
+            ipn_callback_url: `${apiOriginUrl}/api/payment/nowpayments/ipn`,
+            success_url: publicSiteUrl || apiOriginUrl,
           }),
         });
         const npJson = (await npRes.json()) as { id?: string | number; invoice_url?: string };

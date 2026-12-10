@@ -26,7 +26,7 @@ import { BotConnectionBadge, BotConnectionMonitorSection } from './BotConnection
 import { BotFatherMiniAppSyncCard } from './BotFatherMiniAppSyncCard';
 import { AnalyticsAreaChart } from './Charts';
 import { ForcedChannelsEditor, type ForcedChannelCheckResult } from './ForcedChannelsEditor';
-import type { AiProviderStatus, BotConnectionState, BotHealthSummary, BotRecord, PlatformEventRecord, UserProfile } from '../types';
+import type { BotConnectionState, BotHealthSummary, BotRecord, PlatformEventRecord, UserProfile } from '../types';
 
 type AdminTab =
   | 'stats'
@@ -36,7 +36,6 @@ type AdminTab =
   | 'all_bots'
   | 'active_bots'
   | 'stopped_bots'
-  | 'ai'
   | 'events'
   | 'settings'
   | 'resources'
@@ -82,7 +81,6 @@ interface AdminOverview {
   security: {
     dedicated_encryption_key: boolean;
     owner_verified?: boolean;
-    ai_providers: AiProviderStatus[];
   };
   settings: Record<string, string>;
 }
@@ -355,7 +353,6 @@ export function AdminConsole() {
     { id: 'all_bots', label: 'تمام ربات‌ها', icon: Bot, activeCls: 'pomp-glass-btn-purple' },
     { id: 'active_bots', label: 'ربات‌های فعال', icon: Play, activeCls: 'pomp-glass-btn-success' },
     { id: 'stopped_bots', label: 'ربات‌های متوقف', icon: Square, activeCls: 'pomp-glass-btn-orange' },
-    { id: 'ai', label: 'تنظیمات هوش مصنوعی', icon: Cpu, activeCls: 'pomp-glass-btn-violet' },
     { id: 'events', label: 'گزارش رویدادها', icon: Activity, activeCls: 'pomp-glass-btn-cyan' },
     { id: 'settings', label: 'تنظیمات سیستم', icon: Settings, activeCls: 'pomp-glass-btn-gold' },
     { id: 'resources', label: 'منابع سرور', icon: Cpu, activeCls: 'pomp-glass-btn-success' },
@@ -973,64 +970,6 @@ export function AdminConsole() {
         </div>
       )}
 
-      {overview && tab === 'ai' && (
-        <div className="pomp-glass-card rounded-2xl p-6 space-y-5 max-w-3xl">
-          <h3 className="text-base font-semibold text-white">تنظیمات ارائه‌دهندگان هوش مصنوعی</h3>
-          <p className="text-xs text-slate-400">
-            کلیدهای API صرفاً از طریق Secrets / Environment Variables سرور خوانده می‌شوند و در پنل نمایش داده نمی‌شوند.
-          </p>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {overview.security.ai_providers.map((p) => (
-              <div key={p.id} className="p-4 rounded-xl bg-black/30 border border-white/10">
-                <div className="font-medium text-white text-sm">{p.name}</div>
-                <div className={`text-xs mt-1 ${p.configured ? 'text-emerald-400' : 'text-amber-400'}`}>
-                  {p.configured ? 'متصل و آماده' : 'غیرفعال (بدون کلید در Secrets)'}
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">ارائه‌دهنده پیش‌فرض</label>
-              <select
-                value={overview.settings.ai_provider || 'gemini'}
-                onChange={async (e) => {
-                  await apiRequest('/api/admin/settings', {
-                    method: 'PATCH',
-                    body: JSON.stringify({ ai_provider: e.target.value }),
-                  });
-                  await loadAdminData();
-                }}
-                className="w-full px-3 py-2.5 rounded-xl bg-black/40 border border-white/10 text-sm text-white"
-              >
-                <option value="gemini">Google Gemini</option>
-                <option value="openai">OpenAI</option>
-                <option value="deepseek">DeepSeek</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">مدل پیش‌فرض</label>
-              <select
-                value={overview.settings.ai_model || 'gemini-4-hydrogen'}
-                onChange={async (e) => {
-                  await apiRequest('/api/admin/settings', {
-                    method: 'PATCH',
-                    body: JSON.stringify({ ai_model: e.target.value }),
-                  });
-                  await loadAdminData();
-                }}
-                className="w-full px-3 py-2.5 rounded-xl bg-black/40 border border-white/10 text-sm text-white"
-              >
-                <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
-                <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite</option>
-                <option value="gpt-4o-mini">gpt-4o-mini</option>
-                <option value="deepseek-chat">deepseek-chat</option>
-              </select>
-            </div>
-          </div>
-        </div>
-      )}
-
       {tab === 'events' && (
         <div className="pomp-glass-card rounded-2xl p-5 space-y-3">
           <h3 className="text-base font-semibold text-white">گزارش رویدادها و لاگ سیستم ({events.length})</h3>
@@ -1057,20 +996,10 @@ export function AdminConsole() {
         <div className="pomp-glass-card rounded-2xl p-6 space-y-4 max-w-2xl">
           <h3 className="text-base font-semibold text-white">تنظیمات سراسری پلتفرم</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <label className="flex items-center justify-between p-3 rounded-xl bg-black/30 border border-white/10 text-sm cursor-pointer">
-              <span>ثبت‌نام رایگان کاربران جدید</span>
-              <input
-                type="checkbox"
-                checked={overview.settings.registration_enabled === 'true'}
-                onChange={async (e) => {
-                  await apiRequest('/api/admin/settings', {
-                    method: 'PATCH',
-                    body: JSON.stringify({ registration_enabled: e.target.checked }),
-                  });
-                  await loadAdminData();
-                }}
-              />
-            </label>
+            <div className="flex items-center justify-between p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-sm text-amber-200">
+              <span>🔒 ثبت‌نام در سایت و ثبت‌نام مالک قفل است</span>
+              <span className="text-xs font-mono text-amber-300">LOCKED</span>
+            </div>
             <label className="flex items-center justify-between p-3 rounded-xl bg-black/30 border border-white/10 text-sm cursor-pointer">
               <span>حالت تعمیر و نگهداری</span>
               <input
@@ -1100,7 +1029,7 @@ export function AdminConsole() {
               />
             </label>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs text-slate-400 mb-1">سقف پیش‌فرض ربات</label>
               <input
@@ -1110,20 +1039,6 @@ export function AdminConsole() {
                   await apiRequest('/api/admin/settings', {
                     method: 'PATCH',
                     body: JSON.stringify({ default_max_bots_per_user: e.target.value }),
-                  });
-                }}
-                className="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/10 text-sm font-mono text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">سقف روزانه AI</label>
-              <input
-                type="number"
-                defaultValue={overview.settings.default_ai_daily_limit || '50'}
-                onBlur={async (e) => {
-                  await apiRequest('/api/admin/settings', {
-                    method: 'PATCH',
-                    body: JSON.stringify({ default_ai_daily_limit: e.target.value }),
                   });
                 }}
                 className="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/10 text-sm font-mono text-white"
@@ -1264,30 +1179,9 @@ export function AdminConsole() {
             <div className="pomp-glass-card pomp-glass-card-emerald rounded-2xl p-4 space-y-2">
               <div className="text-xs text-slate-400">لینک رسمی سایت در دکمه‌های ربات</div>
               <div className="text-xs font-mono text-emerald-300 break-all" dir="ltr">
-                {cfScriptsData?.saved_public_app_url || overview?.settings.public_app_url || 'https://ais-pre-tzldgcnrqvs3p3cqhiazcb-1017788827084.europe-west2.run.app'}
+                {cfScriptsData?.saved_public_app_url || overview?.settings.public_app_url || 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother'}
               </div>
               <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={async () => {
-                    setBusy(true);
-                    try {
-                      const liveUrl = 'https://ais-pre-tzldgcnrqvs3p3cqhiazcb-1017788827084.europe-west2.run.app';
-                      await apiRequest('/api/admin/settings', {
-                        method: 'PATCH',
-                        body: JSON.stringify({ public_app_url: liveUrl }),
-                      });
-                      await loadAdminData();
-                      setNotice({ type: 'ok', text: `آدرس پنل وب روی لینک زنده اصلی (${liveUrl}) تنظیم شد.` });
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                  className="pomp-glass-btn pomp-glass-btn-success px-3 py-1.5 rounded-xl text-[11px] font-semibold"
-                >
-                  قفل روی لینک زنده سایت (200)
-                </button>
                 <button
                   type="button"
                   disabled={busy}
@@ -1305,9 +1199,30 @@ export function AdminConsole() {
                       setBusy(false);
                     }
                   }}
+                  className="pomp-glass-btn pomp-glass-btn-success px-3 py-1.5 rounded-xl text-[11px] font-semibold"
+                >
+                  قفل روی GitHub Pages (200)
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      const liveUrl = 'https://ais-pre-tzldgcnrqvs3p3cqhiazcb-1017788827084.europe-west2.run.app';
+                      await apiRequest('/api/admin/settings', {
+                        method: 'PATCH',
+                        body: JSON.stringify({ public_app_url: liveUrl }),
+                      });
+                      await loadAdminData();
+                      setNotice({ type: 'ok', text: `آدرس پنل وب روی لینک پشتیبان (${liveUrl}) تنظیم شد.` });
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
                   className="pomp-glass-btn pomp-glass-btn-cyan px-3 py-1.5 rounded-xl text-[11px] font-semibold"
                 >
-                  تنظیم روی GitHub Pages
+                  تنظیم روی لینک پشتیبان
                 </button>
               </div>
             </div>

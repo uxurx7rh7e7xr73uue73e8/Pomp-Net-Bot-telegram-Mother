@@ -213,7 +213,7 @@ export function generateStandaloneEdgeBotScript(params: {
   const safeOrigin = (params.originUrl || '').replace(/['"`\\]/g, '').replace(/\/+$/, '');
 
   return `// MOHAMMAD POMPNET — Full Multi-Capability Cloudflare Workers Edge Telegram Bot
-// Pinned #1 Always: VPN Sales & Panels + AI + Crypto + Weather + Uptime + Channel Studio + QR + 2FA + Games
+// Pinned #1 Always: VPN Sales & Panels + Crypto + Weather + Uptime + Channel Studio + QR + 2FA + Games
 // Optional Worker Secrets/Vars (Cloudflare Dashboard -> Settings -> Variables):
 //   BOT_TOKEN       (Required) Telegram Bot Token from @BotFather
 //   ORIGIN_URL      (Optional) Upstream origin URL to relay full 1,074-bot backend or fetch VPN plans/panels
@@ -224,7 +224,6 @@ export function generateStandaloneEdgeBotScript(params: {
 //   PANEL_TYPE      (Optional) marzban | 3xui | hiddify
 //   PANEL_USER      (Optional) Panel admin username
 //   PANEL_PASS      (Optional) Panel admin password
-//   GEMINI_API_KEY  (Optional) Google Gemini API key for real AI responses on Edge
 //   SITE_URL        (Optional) Public website URL (defaults to ${safeSite})
 //   CHANNEL_URL     (Optional) Official channel URL (defaults to ${safeChannel})
 
@@ -268,7 +267,6 @@ function buildPinnedMainKeyboard(siteUrl, channelUrl, hasPanel) {
         { text: "📣 کانال رسمی ما", url: channelUrl, style: "primary" },
       ],
       [
-        { text: "🧠 دستیار هوش مصنوعی AI", callback_data: "edge:ai_mode", style: "primary" },
         { text: "📢 مرکز نشر شیشه‌ای کانال", callback_data: "edge:studio", style: "danger" },
       ],
       [
@@ -326,18 +324,6 @@ async function fetchWeatherByCity(city) {
   ].join("\\n");
 }
 
-async function callGeminiOnEdge(apiKey, promptText) {
-  if (!apiKey) return "⚠️ متغیر GEMINI_API_KEY در تنظیمات Worker کلودفلر ثبت نشده است.";
-  const res = await fetch(\`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=\${apiKey}\`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: "به فارسی دقیق، کوتاه و کاربردی پاسخ بده:\\n" + promptText }] }],
-    }),
-  });
-  const json = await res.json();
-  return json?.candidates?.[0]?.content?.parts?.[0]?.text || "❌ پاسخی از هوش مصنوعی دریافت نشد.";
-}
 
 function generateStrongPassword(len = 16) {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*";
@@ -498,10 +484,10 @@ export default {
         }
 
         if (d === "edge:ai_mode") {
-          memoryState.set(chatId, { mode: "ai" });
+          memoryState.set(chatId, { mode: "uptime" });
           await tgCall(env.BOT_TOKEN, "sendMessage", {
             chat_id: chatId,
-            text: "🧠 <b>دستیار هوش مصنوعی روی شبکه Cloudflare Workers فعال شد!</b>\\nسوال، متن ترجمه، کپشن یا کد خود را بنویسید:",
+            text: "⚡ <b>سرویس آنلاین روی شبکه Cloudflare Workers فعال است!</b>\\nآدرس وب‌سایت یا دستور مورد نظر خود را بنویسید:",
             parse_mode: "HTML",
           });
           return new Response("ok");
@@ -579,7 +565,6 @@ export default {
               "☁️ <b>اطلاعات اجرای واقعی روی Cloudflare Workers:</b>",
               \`🌐 دامنه سایت: <code>\${siteUrl}</code>\`,
               \`📣 کانال: <code>\${channelUrl}</code>\`,
-              \`🧠 هوش مصنوعی Edge: \${env.GEMINI_API_KEY ? "🟢 فعال" : "⚪️ نیازمند GEMINI_API_KEY"}\`,
               \`🖥 پنل مستقیم: \${env.PANEL_URL ? "🟢 متصل" : "⚪️ پیش‌فرض سایت"}\`,
             ].join("\\n"),
             parse_mode: "HTML",
@@ -609,7 +594,7 @@ export default {
               \`💎 <b>\${SITE_TITLE} — ربات تمام‌امکانات روی Cloudflare Workers</b>\`,
               "━━━━━━━━━━━━━━━━━━━━━━",
               "📌 <b>بخش فروش VPN و کانفیگ</b> همیشه اول و پین‌شده در بالای منو قرار دارد.",
-              "⚡️ تمام ابزارهای هوش مصنوعی، کریپتو، هواشناسی، مانیتورینگ سایت، مرکز نشر شیشه‌ای، QR و پنل متصل هستند:",
+              "⚡️ تمام ابزارهای کریپتو، هواشناسی، مانیتورینگ سایت، مرکز نشر شیشه‌ای، QR و پنل متصل هستند:",
             ].join("\\n"),
             parse_mode: "HTML",
             reply_markup: keyboard,
@@ -617,11 +602,6 @@ export default {
           return new Response("ok");
         }
 
-        if (st?.mode === "ai") {
-          const ans = await callGeminiOnEdge(env.GEMINI_API_KEY, text);
-          await tgCall(env.BOT_TOKEN, "sendMessage", { chat_id: chatId, text: ans, reply_markup: keyboard });
-          return new Response("ok");
-        }
 
         if (st?.mode === "weather") {
           const ans = await fetchWeatherByCity(text).catch(() => "❌ خطا در دریافت هواشناسی.");

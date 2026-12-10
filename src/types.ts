@@ -324,15 +324,15 @@ export const BOT_MODE_PRESETS: Array<{
   },
   {
     id: 'downloader_ai',
-    title: 'دستیار هوش مصنوعی و QR',
-    desc: 'گفتگوی هوشمند AI داخل تلگرام + مبدل فوری QR Code',
-    badge: 'هوش مصنوعی',
+    title: 'ابزارهای محتوا و مبدل QR',
+    desc: 'ابزارهای کاربردی متن داخل تلگرام + مبدل فوری QR Code',
+    badge: 'ابزار متن و QR',
     preset: {
       vpn_enabled: false,
       test_account_enabled: false,
       games_enabled: false,
       anon_chat_enabled: false,
-      ai_chat_enabled: true,
+      ai_chat_enabled: false,
       proxy_enabled: false,
       qr_enabled: true,
       allow_builder_promo: false,
@@ -340,9 +340,9 @@ export const BOT_MODE_PRESETS: Array<{
   },
   {
     id: 'ai_translator',
-    title: 'مترجم و ویراستار هوشمند AI',
-    desc: 'ترجمه فوری فارسی، انگلیسی، عربی، ترکی و آلمانی با هوش مصنوعی',
-    badge: 'مترجم AI',
+    title: 'مترجم و ویراستار سریع متن',
+    desc: 'ترجمه و ویرایش فوری متون فارسی، انگلیسی، عربی، ترکی و آلمانی',
+    badge: 'مترجم چندزبانه',
     preset: {
       vpn_enabled: false,
       test_account_enabled: false,
@@ -532,15 +532,15 @@ export const BOT_MODE_PRESETS: Array<{
   },
   {
     id: 'ai_writer',
-    title: 'ربات نویسنده و کپشن‌ساز AI',
-    desc: 'تولید کپشن اینستاگرام، پست تلگرام، مقاله، بیو و هشتگ با هوش مصنوعی',
-    badge: 'تولید محتوا AI',
+    title: 'ربات نویسنده و کپشن‌ساز کانال',
+    desc: 'تولید کپشن اینستاگرام، پست تلگرام، مقاله، بیو و هشتگ حرفه‌ای',
+    badge: 'تولید محتوا',
     preset: {
       vpn_enabled: false,
       test_account_enabled: false,
       games_enabled: false,
       anon_chat_enabled: false,
-      ai_chat_enabled: true,
+      ai_chat_enabled: false,
       proxy_enabled: false,
       qr_enabled: false,
       allow_builder_promo: false,
@@ -548,15 +548,15 @@ export const BOT_MODE_PRESETS: Array<{
   },
   {
     id: 'ai_coder',
-    title: 'ربات برنامه‌نویسی و دیباگ کد AI',
-    desc: 'تولید و رفع خطای کدهای Python، TypeScript، SQL، PHP و اسکریپت',
-    badge: 'کدنویسی AI',
+    title: 'ربات ابزار برنامه‌نویسی و کد',
+    desc: 'قالب آماده و بررسی کدهای Python، TypeScript، SQL، PHP و اسکریپت',
+    badge: 'ابزار کدنویسی',
     preset: {
       vpn_enabled: false,
       test_account_enabled: false,
       games_enabled: false,
       anon_chat_enabled: false,
-      ai_chat_enabled: true,
+      ai_chat_enabled: false,
       proxy_enabled: false,
       qr_enabled: false,
       allow_builder_promo: false,
@@ -564,15 +564,15 @@ export const BOT_MODE_PRESETS: Array<{
   },
   {
     id: 'ai_summarizer',
-    title: 'ربات خلاصه‌ساز متن و مقاله AI',
-    desc: 'تبدیل متن‌های طولانی به خلاصه بولت‌پوینت فارسی و انگلیسی با AI',
-    badge: 'خلاصه‌ساز AI',
+    title: 'ربات خلاصه‌ساز متن و مقاله',
+    desc: 'تبدیل متن‌های طولانی به خلاصه بولت‌پوینت فارسی و انگلیسی',
+    badge: 'خلاصه‌ساز متن',
     preset: {
       vpn_enabled: false,
       test_account_enabled: false,
       games_enabled: false,
       anon_chat_enabled: false,
-      ai_chat_enabled: true,
+      ai_chat_enabled: false,
       proxy_enabled: false,
       qr_enabled: false,
       allow_builder_promo: false,
@@ -581,7 +581,7 @@ export const BOT_MODE_PRESETS: Array<{
   {
     id: 'fitness_coach',
     title: 'ربات تناسب اندام، BMI و رژیم',
-    desc: 'محاسبه دقیق BMI، کالری مورد نیاز روزانه و برنامه تمرینی با AI',
+    desc: 'محاسبه دقیق BMI، کالری مورد نیاز روزانه و برنامه تمرینی استاندارد',
     badge: 'ورزش و BMI',
     preset: {
       vpn_enabled: false,
@@ -757,14 +757,14 @@ export const BOT_MODE_PRESETS: Array<{
   {
     id: 'telegram_self_bot',
     title: 'ربات سلف پیشرفته مجموعه پمپ نت محمد',
-    desc: 'سلف تلگرامی: ضدحذف پیام، منشی هوشمند Business، ساعت در بیو، دستورات .ping/.time/.font/.ai و تایپ انیمیشنی',
+    desc: 'سلف تلگرامی: ضدحذف پیام، منشی Business، ساعت در بیو، دستورات .ping/.time/.font و تایپ انیمیشنی',
     badge: 'سلف پیشرفته',
     preset: {
       vpn_enabled: false,
       test_account_enabled: false,
       games_enabled: false,
       anon_chat_enabled: false,
-      ai_chat_enabled: true,
+      ai_chat_enabled: false,
       proxy_enabled: false,
       qr_enabled: true,
       allow_builder_promo: false,
@@ -772,9 +772,9 @@ export const BOT_MODE_PRESETS: Array<{
   },
   {
     id: 'ai_image_prompt',
-    title: 'ربات پرامپت‌ساز تصویر و کارگردانی AI',
-    desc: 'ساخت پرامپت حرفه‌ای Midjourney / Gemini / DALL-E و ایده پوستر',
-    badge: 'پرامپت تصویر AI',
+    title: 'ربات استودیو طراحی و ایده‌پردازی پوستر',
+    desc: 'قالب آماده طراحی کاور، بنر، پوستر و راهنمای کارگردانی هنری',
+    badge: 'طراحی و پوستر',
     preset: {
       vpn_enabled: false,
       test_account_enabled: false,
@@ -836,15 +836,15 @@ export const BOT_MODE_PRESETS: Array<{
   },
   {
     id: 'ocr_text_extractor',
-    title: 'ربات تحلیلگر متن و استخراج هوشمند AI',
+    title: 'ربات تحلیلگر متن و دسته‌بندی اسناد',
     desc: 'استخراج نکات، تبدیل متن به ساختار منظم و پردازش فوری اسناد متنی',
-    badge: 'استخراج متن AI',
+    badge: 'استخراج متن',
     preset: {
       vpn_enabled: false,
       test_account_enabled: false,
       games_enabled: false,
       anon_chat_enabled: false,
-      ai_chat_enabled: true,
+      ai_chat_enabled: false,
       proxy_enabled: false,
       qr_enabled: false,
       allow_builder_promo: false,
@@ -852,9 +852,9 @@ export const BOT_MODE_PRESETS: Array<{
   },
   {
     id: 'voice_transcriber',
-    title: 'ربات تبدیل و خلاصه‌سازی پادکست/متن',
-    desc: 'دریافت فایل صوتی یا متن گفتار و تولید خلاصه و متن تمیز با AI',
-    badge: 'صوت و متن AI',
+    title: 'ربات مدیریت پادکست و متن صوتی',
+    desc: 'دریافت فایل صوتی یا متن گفتار و تولید خلاصه و متن تمیز و مرتب',
+    badge: 'صوت و متن',
     preset: {
       vpn_enabled: false,
       test_account_enabled: false,
@@ -1029,14 +1029,14 @@ export const BOT_MODE_PRESETS: Array<{
   {
     id: 'blueprint_specialist',
     title: 'ربات تخصصی از کاتالوگ ۱۰۰۰ ربات حرفه‌ای',
-    desc: 'موتور ایزوله متصل به کاتالوگ ۱,۰۰۰ ربات تخصصی با ابزارهای اختصاصی، AI، و دکمه رنگی کانال/سایت',
+    desc: 'موتور ایزوله متصل به کاتالوگ ۱,۰۰۰ ربات تخصصی با ابزارهای اختصاصی و دکمه رنگی کانال/سایت',
     badge: '۱۰۰۰ ربات تخصصی',
     preset: {
       vpn_enabled: false,
       test_account_enabled: false,
       games_enabled: false,
       anon_chat_enabled: false,
-      ai_chat_enabled: true,
+      ai_chat_enabled: false,
       proxy_enabled: false,
       qr_enabled: false,
       allow_builder_promo: false,
@@ -1061,7 +1061,7 @@ export const BOT_MODE_PRESETS: Array<{
   {
     id: 'rss_auto_publisher',
     title: 'انتشار خودکار اخبار و فید کانال',
-    desc: 'ثبت سرفصل‌های خبری، ارسال زمان‌بندی‌شده یا فوری به کانال و خلاصه‌سازی با AI',
+    desc: 'ثبت سرفصل‌های خبری، ارسال زمان‌بندی‌شده یا فوری به کانال با قالب منظم',
     badge: 'انتشار خودکار',
     preset: {
       vpn_enabled: false,
@@ -1285,7 +1285,7 @@ export const BOT_MODE_PRESETS: Array<{
   {
     id: 'all_in_one',
     title: 'ربات همه‌کاره کامل (سوپربات)',
-    desc: 'VPN + پروکسی + بازی + ناشناس + هوش مصنوعی + QR یکجا',
+    desc: 'VPN + پروکسی + بازی + پیام ناشناس + QR یکجا',
     badge: 'همه‌کاره',
     preset: {
       vpn_enabled: true,

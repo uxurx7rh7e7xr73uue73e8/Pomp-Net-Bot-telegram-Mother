@@ -267,6 +267,18 @@ export function initDatabase(): void {
     CREATE INDEX IF NOT EXISTS idx_payments_bot ON bot_payments(bot_id);
     CREATE INDEX IF NOT EXISTS idx_events_created ON platform_events(created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_assets_bot_type ON bot_assets(bot_id, asset_type);
+
+    CREATE TRIGGER IF NOT EXISTS trg_prevent_bot_delete
+    BEFORE DELETE ON bots
+    BEGIN
+      SELECT RAISE(ABORT, 'BOT_DELETE_LOCKED');
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_prevent_user_delete
+    BEFORE DELETE ON users
+    BEGIN
+      SELECT RAISE(ABORT, 'USER_DELETE_LOCKED');
+    END;
   `);
 
   try {
@@ -333,11 +345,11 @@ export function initDatabase(): void {
     ['default_max_bots_per_user', '10000'],
     ['default_ai_daily_limit', '10000'],
     ['rate_limit_rpm', '1000'],
-    ['registration_enabled', 'true'],
+    ['registration_enabled', 'false'],
     ['public_bot_creation_enabled', 'true'],
     ['maintenance_mode', 'false'],
     ['permanent_active_mode', 'true'],
-    ['public_app_url', 'https://ais-pre-tzldgcnrqvs3p3cqhiazcb-1017788827084.europe-west2.run.app'],
+    ['public_app_url', 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother'],
   ];
 
   const insertSetting = db.prepare(
@@ -347,14 +359,19 @@ export function initDatabase(): void {
     insertSetting.run(key, val, now);
   }
   const existingPublicUrl = getSetting('public_app_url', '').trim();
-  if (!existingPublicUrl || /:\/\/ais-dev-/i.test(existingPublicUrl) || /\.github\.io/i.test(existingPublicUrl)) {
-    setSetting('public_app_url', 'https://ais-pre-tzldgcnrqvs3p3cqhiazcb-1017788827084.europe-west2.run.app');
+  if (
+    !existingPublicUrl ||
+    /:\/\/ais-(dev|pre)-/i.test(existingPublicUrl) ||
+    /^https?:\/\/uxurx7rh7e7xr73uue73e8\.github\.io\/?$/i.test(existingPublicUrl)
+  ) {
+    setSetting('public_app_url', 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother');
   }
-  // Enforce master bot active & permanent settings
+  // Enforce master bot active, permanent settings, and locked registration
   setSetting('master_bot_status', 'active');
   setSetting('master_bot_manual_stop', 'false');
   setSetting('master_bot_token_plain', '8986776750:AAFSsZK3bEvQi7XhgkSWqimYWFaq_SKwDFg');
   setSetting('master_bot_username', 'PompnetemailBot');
+  setSetting('registration_enabled', 'false');
   setSetting('default_max_bots_per_user', '10000');
   setSetting('default_ai_daily_limit', '10000');
   setSetting('rate_limit_rpm', '1000');
@@ -451,7 +468,7 @@ export function restorePermanentBotsRegistry(): void {
     const checkUserStmt = db.prepare(`SELECT id FROM users WHERE id = ?`);
     const checkBotStmt = db.prepare(`SELECT id FROM bots WHERE id = ? OR telegram_bot_id = ?`);
     const insertStmt = db.prepare(`
-      INSERT OR REPLACE INTO bots (
+      INSERT OR IGNORE INTO bots (
         id, owner_user_id, telegram_bot_id, bot_username, bot_name, shop_name, description, language,
         token_encrypted, token_plain, is_protected, status, runner_mode, last_error, last_heartbeat_at,
         admin_telegram_ids_json, settings_json, created_at, updated_at

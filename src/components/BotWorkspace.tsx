@@ -476,7 +476,7 @@ export function BotWorkspace({
             test_account_enabled: settingsForm.test_account_enabled,
             games_enabled: settingsForm.games_enabled,
             anon_chat_enabled: settingsForm.anon_chat_enabled,
-            ai_chat_enabled: settingsForm.ai_chat_enabled,
+            ai_chat_enabled: false,
             proxy_enabled: settingsForm.proxy_enabled,
             qr_enabled: settingsForm.qr_enabled,
             allow_builder_promo: settingsForm.allow_builder_promo,
@@ -504,7 +504,6 @@ export function BotWorkspace({
       | 'test_account_enabled'
       | 'games_enabled'
       | 'anon_chat_enabled'
-      | 'ai_chat_enabled'
       | 'proxy_enabled'
       | 'qr_enabled'
       | 'allow_builder_promo'
@@ -873,15 +872,6 @@ export function BotWorkspace({
                         key: 'anon_chat_enabled' as const,
                         label: 'پیام و لینک ناشناس اختصاصی',
                         active: bot.settings.anon_chat_enabled !== false,
-                      },
-                    ]
-                  : []),
-                ...(hasAiDomain
-                  ? [
-                      {
-                        key: 'ai_chat_enabled' as const,
-                        label: 'گفتگوی هوش مصنوعی',
-                        active: Boolean(bot.settings.ai_chat_enabled),
                       },
                     ]
                   : []),
@@ -2037,17 +2027,6 @@ export function BotWorkspace({
                   className="rounded border-white/20 bg-black/40"
                 />
                 سیستم پیام و لینک ناشناس اختصاصی فعال باشد
-              </label>
-            )}
-            {hasAiDomain && (
-              <label className="flex items-center gap-2.5 text-sm text-slate-200 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={settingsForm.ai_chat_enabled}
-                  onChange={(e) => setSettingsForm({ ...settingsForm, ai_chat_enabled: e.target.checked })}
-                  className="rounded border-white/20 bg-black/40"
-                />
-                گفتگوی دستیار هوش مصنوعی داخل ربات فعال باشد
               </label>
             )}
             {hasQrDomain && (

@@ -823,7 +823,7 @@ async function handleRealSelfDotCommand(runner: ActiveSelfRunner, event: NewMess
     const provider = (getSetting('ai_provider', 'gemini') as AiProviderId) || 'gemini';
     const model = getSetting('ai_model', 'gemini-4-hydrogen');
     const aiRes = await runRealAiCompletion({ provider, model, mode: 'assistant', prompt: arg });
-    await editSelf(aiRes.ok && aiRes.text ? aiRes.text.slice(0, 3500) : `❌ ${aiRes.error || 'خطای AI'}`);
+    await editSelf(aiRes.ok && aiRes.text ? aiRes.text.slice(0, 3500) : `❌ ${aiRes.error || 'خطای پردازش'}`);
     return;
   }
 
@@ -1020,9 +1020,7 @@ async function handleRealSelfDotCommand(runner: ActiveSelfRunner, event: NewMess
         '• `.time` — ساعت و تاریخ زنده تهران',
         '• `.bold / .mono / .double / .script متن` — فونت زیبا',
         '• `.anim love|load|hack|rocket` — انیمیشن زنده متن',
-        '• `.ai سوال` — پاسخ هوش مصنوعی Gemini در چت',
         '• `.tr en|fa متن` — ترجمه فوری متن یا پیام ریپلای‌شده',
-        '• `.sum` (ریپلای) — خلاصه‌سازی پیام با AI',
         '• `.save` (ریپلای) — ذخیره پیام یا مدیای قفل‌شده در Saved Messages',
         '• `.id` — دریافت آیدی عددی چت یا شخص ریپلای‌شده',
         '• `.del 5` — حذف خودکار ۵ پیام اخیر شما',

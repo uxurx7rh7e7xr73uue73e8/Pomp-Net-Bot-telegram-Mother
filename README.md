@@ -10,9 +10,40 @@
 
 <br />
 
-[![Web Panel](https://img.shields.io/badge/🌐_Web_Panel-GitHub_Pages-0ea5e9?style=for-the-badge)](https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother/)
-[![Telegram Channel](https://img.shields.io/badge/Telegram-@pompnet-26A5E4?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/pompnet)
-[![Developer](https://img.shields.io/badge/Developer-@NovaTunneli-7c3aed?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/NovaTunneli)
+<table>
+  <thead>
+    <tr>
+      <th align="center">💎 ورود مستقیم به پنل زنده وب · LIVE WEB PANEL &amp; COMMUNITY 💎</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center">
+        <br />
+        <a href="https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother/">
+          <img src="https://img.shields.io/badge/🌐_باز_کردن_پنل_وب_·_OPEN_WEB_PANEL-LIVE_200_✅-7C3AED?style=for-the-badge&labelColor=06B6D4" alt="باز کردن پنل وب" />
+        </a>
+        <br /><br />
+        <a href="https://t.me/pompnet">
+          <img src="https://img.shields.io/badge/📢_کانال_رسمی-@POMPNET-EC4899?style=for-the-badge&logo=telegram&logoColor=white&labelColor=1E1B4B" alt="کانال رسمی" />
+        </a>
+        &nbsp;
+        <a href="https://t.me/PompNett">
+          <img src="https://img.shields.io/badge/👥_گروه_تخصصی-@POMPNETT-10B981?style=for-the-badge&logo=telegram&logoColor=white&labelColor=064E3B" alt="گروه تخصصی" />
+        </a>
+        <br /><br />
+        <a href="https://t.me/Myporoxy18">
+          <img src="https://img.shields.io/badge/🚀_کانال_پروکسی-@MYPOROXY18-F59E0B?style=for-the-badge&logo=telegram&logoColor=white&labelColor=451A03" alt="کانال پروکسی" />
+        </a>
+        &nbsp;
+        <a href="https://t.me/NovaTunneli">
+          <img src="https://img.shields.io/badge/👨‍💻_توسعه‌دهنده-@NOVATUNNELI-8B5CF6?style=for-the-badge&logo=telegram&logoColor=white&labelColor=3B0764" alt="توسعه‌دهنده" />
+        </a>
+        <br /><br />
+      </td>
+    </tr>
+  </tbody>
+</table>
 
 <br />
 
@@ -26,8 +57,6 @@
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare_Edge-F38020?style=flat-square&logo=cloudflare&logoColor=white)
 
 <br />
-
-**[🌐 باز کردن پنل وب (GitHub Pages)](https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother/)** · **[📢 کانال رسمی](https://t.me/pompnet)** · **[👥 گروه تخصصی](https://t.me/PompNett)** · **[🚀 کانال پروکسی](https://t.me/Myporoxy18)**
 
 </div>
 

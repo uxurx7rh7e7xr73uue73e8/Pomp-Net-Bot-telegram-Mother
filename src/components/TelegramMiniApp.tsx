@@ -1012,91 +1012,35 @@ export function TelegramMiniApp({ initialMode, onExitToSite }: TelegramMiniAppPr
             {!masterData.authenticated && (
               <details className="pomp-glass-card rounded-3xl p-4 text-xs">
                 <summary className="cursor-pointer font-semibold text-slate-300">
-                  ورود / همگام‌سازی با حساب وب قبلی (اختیاری — بدون نیاز به ایمیل)
+                  ورود / همگام‌سازی با حساب وب قبلی (ثبت‌نام جدید قفل است)
                 </summary>
                 <div className="pt-4 space-y-3">
-                  <div className="flex gap-2">
+                  <form onSubmit={(e) => void handleWebLoginInMiniApp(e)} className="space-y-2.5">
+                    <input
+                      required
+                      dir="ltr"
+                      value={authLogin.identifier}
+                      onChange={(e) => setAuthLogin({ ...authLogin, identifier: e.target.value })}
+                      placeholder="نام کاربری یا آیدی عددی تلگرام"
+                      className="w-full px-3.5 py-2 rounded-xl bg-black/50 border border-white/15 text-xs text-white"
+                    />
+                    <input
+                      required
+                      type="password"
+                      dir="ltr"
+                      value={authLogin.password}
+                      onChange={(e) => setAuthLogin({ ...authLogin, password: e.target.value })}
+                      placeholder="رمز عبور"
+                      className="w-full px-3.5 py-2 rounded-xl bg-black/50 border border-white/15 text-xs text-white"
+                    />
                     <button
-                      type="button"
-                      onClick={() => setAuthFormMode('login')}
-                      className={`pomp-glass-btn pomp-glass-btn-purple px-3 py-1.5 rounded-xl text-xs font-semibold ${
-                        authFormMode === 'login' ? 'ring-2 ring-purple-300/70' : 'opacity-80'
-                      }`}
+                      disabled={busy}
+                      type="submit"
+                      className="pomp-glass-btn pomp-glass-btn-purple w-full py-2 rounded-xl text-xs font-semibold"
                     >
-                      ورود
+                      ورود به حساب قبلی
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setAuthFormMode('register')}
-                      className={`pomp-glass-btn pomp-glass-btn-success px-3 py-1.5 rounded-xl text-xs font-semibold ${
-                        authFormMode === 'register' ? 'ring-2 ring-emerald-300/70' : 'opacity-80'
-                      }`}
-                    >
-                      ثبت نام کاربری
-                    </button>
-                  </div>
-                  {authFormMode === 'login' ? (
-                    <form onSubmit={(e) => void handleWebLoginInMiniApp(e)} className="space-y-2.5">
-                      <input
-                        required
-                        dir="ltr"
-                        value={authLogin.identifier}
-                        onChange={(e) => setAuthLogin({ ...authLogin, identifier: e.target.value })}
-                        placeholder="نام کاربری یا آیدی عددی تلگرام"
-                        className="w-full px-3.5 py-2 rounded-xl bg-black/50 border border-white/15 text-xs text-white"
-                      />
-                      <input
-                        required
-                        type="password"
-                        dir="ltr"
-                        value={authLogin.password}
-                        onChange={(e) => setAuthLogin({ ...authLogin, password: e.target.value })}
-                        placeholder="رمز عبور"
-                        className="w-full px-3.5 py-2 rounded-xl bg-black/50 border border-white/15 text-xs text-white"
-                      />
-                      <button
-                        disabled={busy}
-                        type="submit"
-                        className="pomp-glass-btn pomp-glass-btn-purple w-full py-2 rounded-xl text-xs font-semibold"
-                      >
-                        ورود به حساب قبلی
-                      </button>
-                    </form>
-                  ) : (
-                    <form onSubmit={(e) => void handleWebRegisterInMiniApp(e)} className="space-y-2.5">
-                      <input
-                        required
-                        value={authRegister.full_name}
-                        onChange={(e) => setAuthRegister({ ...authRegister, full_name: e.target.value })}
-                        placeholder="نام نمایشی شما"
-                        className="w-full px-3.5 py-2 rounded-xl bg-black/50 border border-white/15 text-xs text-white"
-                      />
-                      <input
-                        required
-                        dir="ltr"
-                        value={authRegister.username}
-                        onChange={(e) => setAuthRegister({ ...authRegister, username: e.target.value })}
-                        placeholder="نام کاربری انگلیسی"
-                        className="w-full px-3.5 py-2 rounded-xl bg-black/50 border border-white/15 text-xs font-mono text-white"
-                      />
-                      <input
-                        required
-                        type="password"
-                        dir="ltr"
-                        value={authRegister.password}
-                        onChange={(e) => setAuthRegister({ ...authRegister, password: e.target.value })}
-                        placeholder="رمز عبور (حداقل ۶ کاراکتر)"
-                        className="w-full px-3.5 py-2 rounded-xl bg-black/50 border border-white/15 text-xs text-white"
-                      />
-                      <button
-                        disabled={busy}
-                        type="submit"
-                        className="pomp-glass-btn pomp-glass-btn-success w-full py-2 rounded-xl text-xs font-semibold"
-                      >
-                        ثبت حساب وب
-                      </button>
-                    </form>
-                  )}
+                  </form>
                 </div>
               </details>
             )}
@@ -1390,11 +1334,6 @@ export function TelegramMiniApp({ initialMode, onExitToSite }: TelegramMiniAppPr
                     {childData.bot.anon_chat_enabled && (
                       <span className="px-2 py-1 rounded-lg bg-rose-500/20 border border-rose-400/35 text-rose-200">
                         چت ناشناس
-                      </span>
-                    )}
-                    {childData.bot.ai_chat_enabled && (
-                      <span className="px-2 py-1 rounded-lg bg-violet-500/20 border border-violet-400/35 text-violet-200">
-                        دستیار هوشمند
                       </span>
                     )}
                     {childData.bot.qr_enabled && (

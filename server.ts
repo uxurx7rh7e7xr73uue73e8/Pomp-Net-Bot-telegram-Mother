@@ -77,11 +77,11 @@ async function bootstrap() {
     // Boot Master Bot and all active independent child bots
     void childBotManager.startAllActiveBots();
 
-    // 24/7 Self-ping keep-alive: keeps Node socket, reverse proxy, and disk registry warm
+    // 24/7 Self-ping keep-alive: prevents idle sleep even with zero panel activity
     setInterval(() => {
       fetch(`http://127.0.0.1:${port}/api/health`).catch(() => {});
       fetch('http://127.0.0.1:8080/api/health').catch(() => {});
-    }, 25000).unref();
+    }, 20000).unref();
 
     setInterval(() => {
       try {
@@ -89,11 +89,14 @@ async function bootstrap() {
       } catch {
         // ignore periodic registry sync errors
       }
-      const appUrl = String(process.env.APP_URL || '').trim().replace(/\/+$/, '');
-      if (appUrl && /^https?:\/\//i.test(appUrl)) {
-        fetch(`${appUrl}/api/health`, { signal: AbortSignal.timeout(4000) }).catch(() => {});
+      const urls = [
+        String(process.env.APP_URL || '').trim().replace(/\/+$/, ''),
+        String(process.env.SHARED_APP_URL || '').trim().replace(/\/+$/, ''),
+      ].filter((u) => /^https?:\/\//i.test(u));
+      for (const u of urls) {
+        fetch(`${u}/api/health`, { signal: AbortSignal.timeout(4000) }).catch(() => {});
       }
-    }, 120000).unref();
+    }, 45000).unref();
   });
 
   // Keep HTTP sockets warm and prevent connection drops
