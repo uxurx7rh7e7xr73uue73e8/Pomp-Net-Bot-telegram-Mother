@@ -1000,10 +1000,20 @@ export function AdminConsole() {
         <div className="pomp-glass-card rounded-2xl p-6 space-y-4 max-w-2xl">
           <h3 className="text-base font-semibold text-white">تنظیمات سراسری پلتفرم</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="flex items-center justify-between p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-sm text-amber-200">
-              <span>🔒 ثبت‌نام در سایت و ثبت‌نام مالک قفل است</span>
-              <span className="text-xs font-mono text-amber-300">LOCKED</span>
-            </div>
+            <label className="flex items-center justify-between p-3 rounded-xl bg-black/30 border border-white/10 text-sm cursor-pointer">
+              <span>ثبت‌نام کاربران و ساخت ربات جدید</span>
+              <input
+                type="checkbox"
+                checked={overview.settings.registration_enabled === 'true'}
+                onChange={async (e) => {
+                  await apiRequest('/api/admin/settings', {
+                    method: 'PATCH',
+                    body: JSON.stringify({ registration_enabled: e.target.checked, public_bot_creation_enabled: e.target.checked }),
+                  });
+                  await loadAdminData();
+                }}
+              />
+            </label>
             <label className="flex items-center justify-between p-3 rounded-xl bg-black/30 border border-white/10 text-sm cursor-pointer">
               <span>حالت تعمیر و نگهداری</span>
               <input

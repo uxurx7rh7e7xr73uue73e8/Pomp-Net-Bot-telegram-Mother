@@ -1346,9 +1346,9 @@ export default function App() {
 
               {authGateway === 'user' ? (
                 <div className="pomp-glass-card rounded-2xl p-6 space-y-6">
-                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 flex items-center gap-2">
-                    <Lock className="w-4 h-4 shrink-0 text-amber-300" />
-                    <span>ثبت‌نام در سایت قفل است؛ فقط کاربران دارای حساب تاییدشده می‌توانند وارد شوند.</span>
+                  <div className="p-3 rounded-xl bg-violet-500/10 border border-violet-500/30 text-xs text-violet-200 flex items-center gap-2">
+                    <User className="w-4 h-4 shrink-0 text-violet-300" />
+                    <span>ورود یا ساخت حساب کاربری در پلتفرم پمپ‌نت.</span>
                   </div>
 
                   {authError && (

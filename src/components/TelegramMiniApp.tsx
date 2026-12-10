@@ -1154,7 +1154,7 @@ export function TelegramMiniApp({ initialMode, onExitToSite }: TelegramMiniAppPr
             {!masterData.authenticated && (
               <details className="pomp-glass-card rounded-3xl p-4 text-xs">
                 <summary className="cursor-pointer font-semibold text-slate-300">
-                  ورود / همگام‌سازی با حساب وب قبلی (ثبت‌نام جدید قفل است)
+                  ورود / ساخت حساب کاربری جدید
                 </summary>
                 <div className="pt-4 space-y-3">
                   <form onSubmit={(e) => void handleWebLoginInMiniApp(e)} className="space-y-2.5">
