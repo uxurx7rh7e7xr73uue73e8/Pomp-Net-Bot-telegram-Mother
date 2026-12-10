@@ -21,7 +21,7 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
-import { apiRequest, getAuthToken } from '../api';
+import { apiRequest, getAuthToken, resolveApiUrl } from '../api';
 import { BotConnectionBadge, BotConnectionMonitorSection } from './BotConnectionHealthCard';
 import { BotFatherMiniAppSyncCard } from './BotFatherMiniAppSyncCard';
 import { AnalyticsAreaChart } from './Charts';
@@ -334,7 +334,7 @@ export function AdminConsole() {
 
   const handleDownloadBackup = async (backup: BackupRow) => {
     const token = getAuthToken();
-    const res = await fetch(`/api/admin/backups/${backup.id}/download`, {
+    const res = await fetch(resolveApiUrl(`/api/admin/backups/${backup.id}/download`), {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!res.ok) return;
@@ -1261,11 +1261,32 @@ export function AdminConsole() {
                 {cfScriptsData?.custom_domain || cfCustomDomain || 'mohammadpompnetpanel.paroond.ir'}
               </div>
             </div>
-            <div className="pomp-glass-card pomp-glass-card-emerald rounded-2xl p-4 space-y-1">
+            <div className="pomp-glass-card pomp-glass-card-emerald rounded-2xl p-4 space-y-2">
               <div className="text-xs text-slate-400">لینک رسمی سایت در دکمه‌های ربات</div>
               <div className="text-xs font-mono text-emerald-300 break-all" dir="ltr">
-                {cfScriptsData?.saved_public_app_url || overview?.settings.public_app_url || 'https://mohammadpompnetpanel.paroond.ir'}
+                {cfScriptsData?.saved_public_app_url || overview?.settings.public_app_url || 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother'}
               </div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    const ghUrl = 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother';
+                    await apiRequest('/api/admin/settings', {
+                      method: 'PATCH',
+                      body: JSON.stringify({ public_app_url: ghUrl }),
+                    });
+                    await loadAdminData();
+                    setNotice({ type: 'ok', text: `آدرس پنل وب در تمام ربات‌ها روی گیت‌هاب (${ghUrl}) قفل شد.` });
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                className="pomp-glass-btn pomp-glass-btn-success px-3 py-1.5 rounded-xl text-[11px] font-semibold"
+              >
+                قفل آدرس پنل روی GitHub Pages
+              </button>
             </div>
             <div className="pomp-glass-card rounded-2xl p-4 space-y-1">
               <div className="text-xs text-slate-400">آدرس سرور مبدا (ORIGIN_URL)</div>

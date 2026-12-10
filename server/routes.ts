@@ -377,8 +377,11 @@ export function createApiRouter(): express.Router {
       const normalized = `${useHttp ? 'http' : 'https'}://${fwdHost}`;
       const fromVerifiedCfWorker = req.headers['x-pompnet-worker'] === '1';
       const isPlatformHost = hostname.endsWith('.run.app') || hostname.endsWith('.workers.dev');
-      const currentDbPublic = getSetting('public_app_url', lastCapturedPublicUrl);
+      const currentDbPublic = getSetting('public_app_url', lastCapturedPublicUrl).trim();
+      const hasLockedCustomOrGithubUrl =
+        Boolean(currentDbPublic) && !isPreviewOnlySiteUrl(currentDbPublic) && !currentDbPublic.includes('.run.app');
       const shouldUpdate =
+        !hasLockedCustomOrGithubUrl &&
         (fromVerifiedCfWorker || isPlatformHost) &&
         (!currentDbPublic ||
           fromVerifiedCfWorker ||

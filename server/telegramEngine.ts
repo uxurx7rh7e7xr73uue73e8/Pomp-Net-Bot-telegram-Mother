@@ -984,6 +984,8 @@ export function isPreviewOnlySiteUrl(url: string): boolean {
   return /:\/\/ais-dev-/i.test(url || '');
 }
 
+const DEFAULT_GITHUB_REPO_URL = 'https://github.com/uxurx7rh7e7xr73uue73e8/Pomp-Net-Bot-telegram-Mother';
+const DEFAULT_GITHUB_PAGES_URL = 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother';
 const DEFAULT_PUBLIC_SHARE_URL = `https://${DEFAULT_CUSTOM_DOMAIN}`;
 const DEFAULT_FALLBACK_RUN_URL = 'https://ais-dev-tzldgcnrqvs3p3cqhiazcb-1017788827084.europe-west2.run.app';
 
@@ -993,12 +995,14 @@ export function getPublicSiteUrl(): string {
   const sharedEnv = (process.env.SHARED_APP_URL || process.env.PUBLIC_APP_URL || '').trim();
   const appEnv = (process.env.APP_URL || '').trim();
   const ordered = [
-    DEFAULT_FALLBACK_RUN_URL,
-    ...(sharedEnv ? [sharedEnv] : []),
-    ...(dbPublic ? [dbPublic] : []),
+    ...(dbPublic && !isPreviewOnlySiteUrl(dbPublic) ? [dbPublic] : []),
+    DEFAULT_GITHUB_PAGES_URL,
     ...(cfPublic ? [cfPublic] : []),
+    ...(sharedEnv ? [sharedEnv] : []),
     DEFAULT_PUBLIC_SHARE_URL,
+    ...(dbPublic ? [dbPublic] : []),
     appEnv,
+    DEFAULT_FALLBACK_RUN_URL,
   ];
   for (const raw of ordered) {
     if (!raw || raw.includes('MY_APP_URL')) continue;
@@ -1006,7 +1010,7 @@ export function getPublicSiteUrl(): string {
     const clean = sanitizeWebsiteUrl(raw);
     if (clean) return clean;
   }
-  return DEFAULT_FALLBACK_RUN_URL;
+  return DEFAULT_GITHUB_PAGES_URL;
 }
 
 export function getUpstreamOriginUrl(): string {
@@ -6833,7 +6837,8 @@ const POMPNET_OFFICIAL_CENTER_CAPTION = [
   '🎬 کانال رسمی: https://youtube.com/@pompnetmohammad_m',
   '',
   '💻 <b>GITHUB | گیتهاب</b>',
-  '🚀 مخزن اصلی پروژه‌ها: https://github.com/uxurx7rh7e7xr73uue73e8',
+  `🚀 مخزن اصلی پروژه: ${DEFAULT_GITHUB_REPO_URL}`,
+  `🌐 پنل وب روی گیت‌هاب: ${DEFAULT_GITHUB_PAGES_URL}/`,
   '',
   '━━━━━━━━━━━━━━━━━━',
   '👑 <b>POMP NET MOHAMMAD</b>',
@@ -6851,7 +6856,7 @@ function getPompnetOfficialButtons(): StudioButtonItem[] {
     { text: '🟢 💬 گروه رسمی واتساپ', url: 'https://chat.whatsapp.com/Fj15hGxZPjc4mvMdE3Fkbn', color: 'success', type: 'url', row: 3 },
     { text: '🔴 📸 پیج اینستاگرام محمد پمپ نت', url: 'https://www.instagram.com/mohammad_panel_pomp_net', color: 'danger', type: 'url', row: 3 },
     { text: '🟢 ▶️ کانال رسمی یوتیوب', url: 'https://youtube.com/@pompnetmohammad_m', color: 'success', type: 'url', row: 4 },
-    { text: '🔵 💻 گیتهاب و مخزن سورس‌ها', url: 'https://github.com/uxurx7rh7e7xr73uue73e8', color: 'primary', type: 'url', row: 4 },
+    { text: '🔵 💻 گیتهاب و سورس پروژه', url: DEFAULT_GITHUB_REPO_URL, color: 'primary', type: 'url', row: 4 },
   ];
 }
 
@@ -12280,7 +12285,7 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
           draft.caption = '📌 آموزش‌ها، مخزن گیتهاب و لینک‌های رسمی را مستقیم از دکمه‌های تمام‌رنگی زیر باز کنید یا آیدی را کپی کنید:';
           draft.eduDescription = 'POWER • INNOVATION • TECHNOLOGY — «قدرت ساخت، آزادی انتخاب، کنترل در دستان تو»';
           draft.buttons = [
-            { text: '💻 مخزن گیتهاب پروژه‌ها', url: 'https://github.com/uxurx7rh7e7xr73uue73e8', color: 'primary', type: 'url', row: 0 },
+            { text: '💻 مخزن گیتهاب پروژه', url: DEFAULT_GITHUB_REPO_URL, color: 'primary', type: 'url', row: 0 },
             { text: '▶️ کانال یوتیوب رسمی', url: 'https://youtube.com/@pompnetmohammad_m', color: 'danger', type: 'url', row: 1 },
             { text: '📋 کپی آیدی (@NovaTunneli)', url: '@NovaTunneli', color: 'success', type: 'copy', row: 1 },
             { text: '📢 کانال رسمی تلگرام', url: 'https://t.me/pompnet', color: 'primary', type: 'url', row: 2 },

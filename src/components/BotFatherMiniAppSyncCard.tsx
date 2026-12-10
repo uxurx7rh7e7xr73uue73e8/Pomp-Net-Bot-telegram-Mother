@@ -9,6 +9,7 @@ import {
   Smartphone,
   Sparkles,
 } from 'lucide-react';
+import { resolveApiUrl } from '../api';
 import type { BotFatherSetupInfo } from '../types';
 
 export const BotFatherMiniAppSyncCard: React.FC<{
@@ -25,7 +26,9 @@ export const BotFatherMiniAppSyncCard: React.FC<{
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const originUrl = typeof window !== 'undefined' ? window.location.origin : '';
-  const fallbackMiniAppUrl = `${originUrl}/?miniapp=${mode === 'master' ? 'master' : botId || 'master'}`;
+  const pathBase =
+    typeof window !== 'undefined' ? window.location.pathname.replace(/\/+$/, '') : '';
+  const fallbackMiniAppUrl = `${originUrl}${pathBase}/?miniapp=${mode === 'master' ? 'master' : botId || 'master'}`;
   const activeUrl = setup?.miniapp_url || fallbackMiniAppUrl;
   const cleanUsername = (setup?.bot_username || botUsername || (mode === 'master' ? 'PompnetemailBot' : 'YourBot')).replace(/^@/, '');
   const directLink = setup?.botfather_commands.direct_miniapp_link || `https://t.me/${cleanUsername}/pomppanel`;
@@ -44,10 +47,9 @@ export const BotFatherMiniAppSyncCard: React.FC<{
       const endpoint = mode === 'master' ? '/api/admin/master-bot/miniapp-sync' : `/api/bots/${botId}/miniapp-sync`;
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (authToken) headers.Authorization = `Bearer ${authToken}`;
-      const res = await fetch(endpoint, {
+      const res = await fetch(resolveApiUrl(endpoint), {
         method: 'POST',
         headers,
-        credentials: 'include',
         body: JSON.stringify({ button_text: buttonText.trim() }),
       });
       const data = (await res.json()) as {

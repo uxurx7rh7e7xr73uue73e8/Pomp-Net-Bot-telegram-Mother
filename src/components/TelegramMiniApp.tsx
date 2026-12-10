@@ -1347,7 +1347,7 @@ export function TelegramMiniApp({ initialMode, onExitToSite }: TelegramMiniAppPr
                     {/* Row 5: Wide Cyan */}
                     <button
                       type="button"
-                      onClick={() => openExternalUrl('https://github.com/uxurx7rh7e7xr73uue73e8')}
+                      onClick={() => openExternalUrl('https://github.com/uxurx7rh7e7xr73uue73e8/Pomp-Net-Bot-telegram-Mother')}
                       className="pomp-glass-btn pomp-glass-btn-cyan w-full py-2.5 px-3 rounded-2xl text-xs font-bold justify-between"
                     >
                       <span>💻 گیت‌هاب پروژه‌ها (GitHub)</span>

@@ -24,6 +24,8 @@ async function bootstrap() {
           h.endsWith('.paroond.ir') ||
           h.endsWith('.workers.dev') ||
           h.endsWith('.run.app') ||
+          h === 'uxurx7rh7e7xr73uue73e8.github.io' ||
+          h.endsWith('.github.io') ||
           h === 'web.telegram.org' ||
           h.endsWith('.telegram.org') ||
           h === 'localhost' ||
@@ -41,7 +43,7 @@ async function bootstrap() {
     res.removeHeader('X-Frame-Options');
     res.setHeader(
       'Content-Security-Policy',
-      "frame-ancestors 'self' https://mohammadpompnetpanel.paroond.ir https://*.paroond.ir https://*.workers.dev https://web.telegram.org https://*.telegram.org https://t.me *"
+      "frame-ancestors 'self' https://mohammadpompnetpanel.paroond.ir https://*.paroond.ir https://*.workers.dev https://uxurx7rh7e7xr73uue73e8.github.io https://*.github.io https://web.telegram.org https://*.telegram.org https://t.me *"
     );
     if (req.method === 'OPTIONS') {
       res.status(204).end();

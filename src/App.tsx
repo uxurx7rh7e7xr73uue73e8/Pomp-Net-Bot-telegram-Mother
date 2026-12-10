@@ -33,7 +33,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { apiRequest, setAuthToken } from './api';
+import { apiRequest, getApiBaseUrl, isGitHubPagesHost, setApiBaseUrl, setAuthToken } from './api';
 import HERO_IMG from './assets/images/faoxima_hero_core_1795459443315.jpg';
 import EMBLEM_IMG from './assets/images/faoxima_brand_emblem_1795459442413.jpg';
 import { AdminConsole } from './components/AdminConsole';
@@ -204,6 +204,8 @@ export default function App() {
   const [authTab, setAuthTab] = useState<'login' | 'register'>('login');
   const [authError, setAuthError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
+  const [apiBaseInput, setApiBaseInput] = useState(() => getApiBaseUrl());
+  const [apiBaseSavedMsg, setApiBaseSavedMsg] = useState<string | null>(null);
   const [loginForm, setLoginForm] = useState({ identifier: '', password: '' });
   const [ownerPassword, setOwnerPassword] = useState('');
   const [registerForm, setRegisterForm] = useState({
@@ -1657,6 +1659,38 @@ export default function App() {
                         {authBusy ? 'در حال ورود...' : 'ورود به پنل اختصاصی مالک'}
                       </button>
                     </form>
+                  )}
+                </div>
+              )}
+
+              {isGitHubPagesHost() && (
+                <div className="pomp-glass-card pomp-glass-card-cyan rounded-2xl p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-cyan-200">اتصال پنل GitHub Pages به سرور بک‌اند</span>
+                    <span className="text-[10px] font-mono text-slate-400" dir="ltr">?api=https://...</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      dir="ltr"
+                      value={apiBaseInput}
+                      onChange={(e) => setApiBaseInput(e.target.value)}
+                      placeholder="https://mohammadpompnetpanel.paroond.ir"
+                      className="flex-1 px-3 py-2 rounded-xl bg-black/55 border border-cyan-500/25 text-xs font-mono text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setApiBaseUrl(apiBaseInput);
+                        setApiBaseSavedMsg('آدرس سرور بک‌اند ذخیره شد.');
+                        void loadPublicOverview();
+                      }}
+                      className="pomp-glass-btn pomp-glass-btn-cyan px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap"
+                    >
+                      اتصال
+                    </button>
+                  </div>
+                  {apiBaseSavedMsg && (
+                    <div className="text-[11px] text-emerald-300">{apiBaseSavedMsg}</div>
                   )}
                 </div>
               )}
