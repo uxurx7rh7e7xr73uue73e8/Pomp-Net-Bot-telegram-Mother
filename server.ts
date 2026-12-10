@@ -91,8 +91,7 @@ async function bootstrap() {
       }
       const urls = [
         String(process.env.APP_URL || '').trim().replace(/\/+$/, ''),
-        String(process.env.SHARED_APP_URL || '').trim().replace(/\/+$/, ''),
-      ].filter((u) => /^https?:\/\//i.test(u));
+      ].filter((u) => /^https?:\/\//i.test(u) && !u.includes('ais-pre-'));
       for (const u of urls) {
         fetch(`${u}/api/health`, { signal: AbortSignal.timeout(4000) }).catch(() => {});
       }

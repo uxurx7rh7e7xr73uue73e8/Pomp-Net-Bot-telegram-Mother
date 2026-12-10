@@ -21190,6 +21190,25 @@ class TelegramBotOrchestrator {
   getBotConnectionHealth(botId: string, dbStatus?: string): BotConnectionHealth {
     const existing = this.botHealth.get(botId);
     const isPolling = this.childRunners.has(botId);
+    try {
+      const bRow = db.prepare(`SELECT token_plain FROM bots WHERE id = ?`).get(botId) as { token_plain?: string } | undefined;
+      const masterToken = getActiveMasterBotToken();
+      if (bRow?.token_plain && masterToken && bRow.token_plain.trim() === masterToken.trim()) {
+        const running = Boolean(this.masterRunner);
+        return {
+          state: running ? this.masterState : 'disconnected',
+          is_polling: running,
+          latency_ms: this.masterLatencyMs,
+          reconnect_attempts: this.masterReconnectAttempts,
+          last_attempt_at: this.masterLastAttemptAt,
+          last_poll_ok_at: this.lastPollOkAt,
+          last_error: this.lastPollError || null,
+          updates_received: this.updatesReceived,
+        };
+      }
+    } catch {
+      // ignore
+    }
     if (existing) {
       return {
         ...existing,
@@ -21348,14 +21367,20 @@ class TelegramBotOrchestrator {
         }
 
         // 2. ALL BOTS WATCHDOG & AUTO-HEAL (PERMANENT 24/7)
-        const allBots = db.prepare(`SELECT id, status, telegram_bot_id, bot_username, last_error FROM bots`).all() as Array<{
+        const masterTok = getActiveMasterBotToken();
+        const allBots = db.prepare(`SELECT id, status, telegram_bot_id, bot_username, last_error, token_plain FROM bots`).all() as Array<{
           id: string;
           status: string;
           telegram_bot_id: string;
           bot_username: string;
           last_error: string | null;
+          token_plain: string | null;
         }>;
         for (const b of allBots) {
+          if (b.token_plain && masterTok && b.token_plain.trim() === masterTok.trim()) {
+            this.stopLocalRunner(b.id);
+            continue;
+          }
           const memCooldown = this.botRetryCooldownUntil.get(b.id) || 0;
           const dbCooldown = getPersistedCooldownUntil(`unauth_bot:${b.id}`);
           const retryCooldown = Math.max(memCooldown, dbCooldown);
@@ -21654,6 +21679,27 @@ class TelegramBotOrchestrator {
         return { ok: false, error: errMsg };
       }
 
+      const masterToken = getActiveMasterBotToken();
+      if (token && masterToken && token.trim() === masterToken.trim()) {
+        console.log(`[CHILD:${botId}] Bot token matches Master Bot token (@${bot.bot_username}); handled exclusively by MasterRunner to prevent 409 Conflict.`);
+        this.stopLocalRunner(botId);
+        const now = new Date().toISOString();
+        db.prepare(`UPDATE bots SET status = 'active', last_error = NULL, last_heartbeat_at = ?, updated_at = ? WHERE id = ?`).run(
+          now,
+          now,
+          botId
+        );
+        this.upsertChildHealth(botId, {
+          state: this.masterState === 'online' ? 'online' : 'connecting',
+          is_polling: true,
+          latency_ms: this.masterLatencyMs,
+          reconnect_attempts: 0,
+          last_poll_ok_at: this.lastPollOkAt,
+          last_error: null,
+        });
+        return { ok: true };
+      }
+
       try {
         db.prepare(`UPDATE bots SET token_plain = ? WHERE id = ? AND (token_plain IS NULL OR token_plain = '')`).run(token, botId);
       } catch {
@@ -21918,16 +21964,19 @@ class TelegramBotOrchestrator {
 
             if (res.error_code === 409) {
               consecutiveConflicts += 1;
-              if (consecutiveConflicts === 1 || consecutiveConflicts % 20 === 0) {
+              if (consecutiveConflicts === 1 || consecutiveConflicts % 8 === 0) {
                 await telegramApi(token, 'deleteWebhook', { drop_pending_updates: false }).catch(() => undefined);
+              }
+              if (offset === 0) {
+                offset = -1;
               }
               const lastOkIso = isMaster
                 ? this.lastPollOkAt
                 : childBotId
                 ? this.botHealth.get(childBotId)?.last_poll_ok_at || ''
                 : '';
-              const recentlyOk = lastOkIso ? Date.now() - Date.parse(lastOkIso) < 45000 : false;
-              if (consecutiveConflicts >= 3 || !recentlyOk) {
+              const recentlyOk = lastOkIso ? Date.now() - Date.parse(lastOkIso) < 60000 : false;
+              if (consecutiveConflicts >= 6 || !recentlyOk) {
                 if (isMaster) {
                   this.lastPollError = 'همگام‌سازی صف تلگرام (409)';
                   this.masterReconnectAttempts = consecutiveConflicts;
@@ -21941,10 +21990,7 @@ class TelegramBotOrchestrator {
                   });
                 }
               }
-              if (consecutiveConflicts === 1 || consecutiveConflicts % 10 === 0) {
-                console.warn(`[${label}] polling sync (409 conflict #${consecutiveConflicts})`);
-              }
-              await new Promise((r) => setTimeout(r, 250));
+              await new Promise((r) => setTimeout(r, Math.min(4000, 2000 + Math.min(consecutiveConflicts, 4) * 500)));
               continue;
             }
 
