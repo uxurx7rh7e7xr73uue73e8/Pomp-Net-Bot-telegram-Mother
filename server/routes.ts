@@ -2987,7 +2987,8 @@ export function createApiRouter(): express.Router {
       res.status(404).json({ error: 'ربات یافت نشد.' });
       return;
     }
-    if (bot.status === 'active') {
+    const isPermanent = getSetting('permanent_active_mode', 'true') === 'true';
+    if (bot.status === 'active' && !isPermanent) {
       await childBotManager.stopBot(bot.id, user.id);
     } else {
       const started = await childBotManager.startBot(bot.id);
@@ -2997,7 +2998,10 @@ export function createApiRouter(): express.Router {
       }
     }
     const refreshed = getOwnedBot(bot.id, user);
-    res.json({ bot: refreshed ? sanitizeBotForClient(refreshed) : null });
+    res.json({
+      bot: refreshed ? sanitizeBotForClient(refreshed) : null,
+      permanent_active_mode: isPermanent,
+    });
   });
 
   const resolveMiniAppChildAdmin = (
@@ -3138,6 +3142,7 @@ export function createApiRouter(): express.Router {
 
     let customerPayload: {
       verified: boolean;
+      telegram_id: string;
       first_name: string;
       balance_toman: number;
       points: number;
@@ -3155,11 +3160,22 @@ export function createApiRouter(): express.Router {
     } | null = null;
 
     if (lookupTgId) {
-      const cust = db
-        .prepare(`SELECT id, first_name, balance_toman, points, is_agent, agent_discount_pct FROM bot_customers WHERE bot_id = ? AND telegram_id = ?`)
+      let cust = db
+        .prepare(`SELECT id, telegram_id, first_name, balance_toman, points, is_agent, agent_discount_pct FROM bot_customers WHERE bot_id = ? AND telegram_id = ?`)
         .get(botId, lookupTgId) as
-        | { id: string; first_name: string; balance_toman: number; points: number; is_agent: number; agent_discount_pct: number }
+        | { id: string; telegram_id: string; first_name: string; balance_toman: number; points: number; is_agent: number; agent_discount_pct: number }
         | undefined;
+      if (!cust && verifiedTgId) {
+        const custId = crypto.randomUUID();
+        const nowIso = new Date().toISOString();
+        db.prepare(
+          `INSERT OR IGNORE INTO bot_customers (id, bot_id, telegram_id, first_name, balance_toman, points, created_at, last_seen_at)
+           VALUES (?, ?, ?, 'کاربر تلگرام', 0, 0, ?, ?)`
+        ).run(custId, botId, lookupTgId, nowIso, nowIso);
+        cust = db
+          .prepare(`SELECT id, telegram_id, first_name, balance_toman, points, is_agent, agent_discount_pct FROM bot_customers WHERE bot_id = ? AND telegram_id = ?`)
+          .get(botId, lookupTgId) as typeof cust;
+      }
       if (cust) {
         const orders = db
           .prepare(
@@ -3182,6 +3198,7 @@ export function createApiRouter(): express.Router {
         }>;
         customerPayload = {
           verified: Boolean(verifiedTgId),
+          telegram_id: cust.telegram_id,
           first_name: cust.first_name || 'کاربر',
           balance_toman: cust.balance_toman,
           points: cust.points || 0,
@@ -3193,6 +3210,21 @@ export function createApiRouter(): express.Router {
     }
 
     const effFlags = resolveEffectiveBotFlags(settings);
+    const botStats = {
+      customers_count: (db.prepare(`SELECT COUNT(*) as c FROM bot_customers WHERE bot_id = ?`).get(botId) as { c: number }).c,
+      orders_count: (db.prepare(`SELECT COUNT(*) as c FROM bot_orders WHERE bot_id = ?`).get(botId) as { c: number }).c,
+      panels_count: (db.prepare(`SELECT COUNT(*) as c FROM bot_panels WHERE bot_id = ?`).get(botId) as { c: number }).c,
+      is_live_polling: childBotManager.getRunningChildIds().includes(botId),
+    };
+    const defaultSite = getPublicSiteUrl();
+    const rawSite = sanitizeWebsiteUrl(settings.website_url);
+    const resolvedSiteUrl =
+      !rawSite ||
+      /:\/\/ais-(dev|pre)-/i.test(rawSite) ||
+      /mohammadpompnetpanel\.paroond\.ir/i.test(rawSite) ||
+      /^https?:\/\/uxurx7rh7e7xr73uue73e8\.github\.io\/?$/i.test(rawSite)
+        ? defaultSite
+        : rawSite;
 
     res.json({
       bot: {
@@ -3203,7 +3235,8 @@ export function createApiRouter(): express.Router {
         description: bot.description,
         language: bot.language,
         status: bot.status,
-        website_url: effFlags.botMode === 'vpn_shop' ? '' : sanitizeWebsiteUrl(settings.website_url),
+        website_url: resolvedSiteUrl,
+        forced_channel: String(settings.forced_channel || ''),
         support_username: String(settings.support_username || ''),
         extra_gb_price_toman: Number(settings.extra_gb_price_toman) || 3000,
         tutorial_text: String(settings.tutorial_text || ''),
@@ -3217,7 +3250,6 @@ export function createApiRouter(): express.Router {
         test_account_enabled: effFlags.testOn,
         games_enabled: effFlags.gamesOn,
         anon_chat_enabled: effFlags.anonOn,
-        ai_chat_enabled: effFlags.aiOn,
         proxy_enabled: effFlags.proxyOn,
         qr_enabled: effFlags.qrOn,
         allow_builder_promo: effFlags.allowBuilderPromo,
@@ -3231,12 +3263,152 @@ export function createApiRouter(): express.Router {
               }))
           : [],
       },
+      stats: botStats,
       is_admin: adminCheck.ok,
       proxy_bot_username: POMPNET_PROXY_BOT_USERNAME,
       public_bot_creation_enabled: getSetting('public_bot_creation_enabled', 'true') === 'true',
       products,
       customer: customerPayload,
     });
+  });
+
+  router.post('/public/miniapp/:botId/products', (req, res) => {
+    const botId = String(req.params.botId);
+    const bot = db
+      .prepare(`SELECT id, owner_user_id, token_encrypted, admin_telegram_ids_json FROM bots WHERE id = ?`)
+      .get(botId) as
+      | { id: string; owner_user_id: string; token_encrypted: string; admin_telegram_ids_json: string }
+      | undefined;
+    if (!bot) {
+      res.status(404).json({ error: 'ربات یافت نشد.' });
+      return;
+    }
+    const admin = resolveMiniAppChildAdmin(req, bot);
+    if (!admin.ok) {
+      res.status(403).json({ error: 'فقط مالک یا ادمین ربات مجاز به افزودن پلن است.' });
+      return;
+    }
+    const { name_product, category, price_toman, volume_gb, duration_days, is_test_account } = req.body as {
+      name_product?: string;
+      category?: string;
+      price_toman?: number;
+      volume_gb?: number;
+      duration_days?: number;
+      is_test_account?: boolean;
+    };
+    if (!name_product || name_product.trim().length < 2) {
+      res.status(400).json({ error: 'نام پلن حداقل ۲ کاراکتر باشد.' });
+      return;
+    }
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    db.prepare(
+      `INSERT INTO bot_products (id, bot_id, owner_user_id, name_product, category, price_toman, volume_gb, duration_days, is_test_account, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)`
+    ).run(
+      id,
+      bot.id,
+      admin.userId || bot.owner_user_id,
+      name_product.trim(),
+      (category || 'عمومی').trim(),
+      is_test_account ? 0 : Math.max(0, Number(price_toman) || 0),
+      Math.max(1, Number(volume_gb) || 30),
+      Math.max(1, Number(duration_days) || 30),
+      is_test_account ? 1 : 0,
+      now
+    );
+    const product = db.prepare(`SELECT * FROM bot_products WHERE id = ?`).get(id);
+    res.status(201).json({ product });
+  });
+
+  router.delete('/public/miniapp/:botId/products/:productId', (req, res) => {
+    const botId = String(req.params.botId);
+    const bot = db
+      .prepare(`SELECT id, owner_user_id, token_encrypted, admin_telegram_ids_json FROM bots WHERE id = ?`)
+      .get(botId) as
+      | { id: string; owner_user_id: string; token_encrypted: string; admin_telegram_ids_json: string }
+      | undefined;
+    if (!bot) {
+      res.status(404).json({ error: 'ربات یافت نشد.' });
+      return;
+    }
+    const admin = resolveMiniAppChildAdmin(req, bot);
+    if (!admin.ok) {
+      res.status(403).json({ error: 'دسترسی غیرمجاز.' });
+      return;
+    }
+    db.prepare(`DELETE FROM bot_products WHERE id = ? AND bot_id = ?`).run(String(req.params.productId), bot.id);
+    res.json({ ok: true });
+  });
+
+  router.patch('/public/miniapp/:botId/settings', (req, res) => {
+    const botId = String(req.params.botId);
+    const bot = db
+      .prepare(`SELECT id, owner_user_id, token_encrypted, admin_telegram_ids_json, settings_json FROM bots WHERE id = ?`)
+      .get(botId) as
+      | { id: string; owner_user_id: string; token_encrypted: string; admin_telegram_ids_json: string; settings_json: string }
+      | undefined;
+    if (!bot) {
+      res.status(404).json({ error: 'ربات یافت نشد.' });
+      return;
+    }
+    const admin = resolveMiniAppChildAdmin(req, bot);
+    if (!admin.ok) {
+      res.status(403).json({ error: 'فقط مالک یا ادمین ربات مجاز به ویرایش تنظیمات است.' });
+      return;
+    }
+    const current = (() => {
+      try {
+        return JSON.parse(bot.settings_json || '{}') as Record<string, unknown>;
+      } catch {
+        return {};
+      }
+    })();
+    const body = req.body as Record<string, unknown>;
+    const updated: Record<string, unknown> = { ...current };
+    if (typeof body.website_url === 'string') {
+      updated.website_url = sanitizeWebsiteUrl(body.website_url) || getPublicSiteUrl();
+    }
+    if (typeof body.forced_channel === 'string') {
+      updated.forced_channel = body.forced_channel.trim();
+    }
+    if (typeof body.support_username === 'string') {
+      updated.support_username = body.support_username.trim();
+    }
+    if (typeof body.card_number === 'string') {
+      updated.card_number = body.card_number.trim();
+    }
+    if (typeof body.card_owner === 'string') {
+      updated.card_owner = body.card_owner.trim();
+    }
+    db.prepare(`UPDATE bots SET settings_json = ?, updated_at = ? WHERE id = ?`).run(
+      JSON.stringify(updated),
+      new Date().toISOString(),
+      bot.id
+    );
+    syncPermanentBotsRegistry();
+    res.json({ ok: true, settings: updated });
+  });
+
+  router.post('/public/miniapp/:botId/miniapp-sync', async (req, res) => {
+    const botId = String(req.params.botId);
+    const bot = db
+      .prepare(`SELECT id, owner_user_id, bot_username, token_encrypted, admin_telegram_ids_json FROM bots WHERE id = ?`)
+      .get(botId) as
+      | { id: string; owner_user_id: string; bot_username: string; token_encrypted: string; admin_telegram_ids_json: string }
+      | undefined;
+    if (!bot) {
+      res.status(404).json({ error: 'ربات یافت نشد.' });
+      return;
+    }
+    const admin = resolveMiniAppChildAdmin(req, bot);
+    if (!admin.ok) {
+      res.status(403).json({ error: 'دسترسی غیرمجاز.' });
+      return;
+    }
+    const token = decryptSecret(bot.token_encrypted);
+    const sync = await configureBotTelegramMiniApp({ token, target: bot.id, knownUsername: bot.bot_username });
+    res.json({ ok: sync.ok, setup: sync.setup, error: sync.error });
   });
 
   router.get('/public/miniapp/:botId/panels', (req, res) => {

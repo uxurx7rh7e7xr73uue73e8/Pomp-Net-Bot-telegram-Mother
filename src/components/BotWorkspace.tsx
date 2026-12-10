@@ -1821,17 +1821,17 @@ export function BotWorkspace({
             />
           </div>
           <div className="p-4 rounded-xl bg-sky-500/5 border border-sky-500/25 space-y-2">
-            <label className="block text-xs font-semibold text-sky-300">آدرس سایت اختصاصی ربات (اختیاری)</label>
+            <label className="block text-xs font-semibold text-sky-300">آدرس سایت دکمه‌های ربات (پیش‌فرض: گیت‌هاب رسمی)</label>
             <input
               dir="ltr"
               type="url"
               value={settingsForm.website_url}
               onChange={(e) => setSettingsForm({ ...settingsForm, website_url: e.target.value })}
-              placeholder="https://yourdomain.com"
+              placeholder="https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother/"
               className="w-full px-3.5 py-2.5 rounded-xl bg-black/50 border border-white/15 text-sm font-mono text-white focus:border-sky-500 focus:outline-none"
             />
             <p className="text-[11px] text-slate-400 leading-relaxed">
-              با وارد کردن آدرس سایت، یک دکمه شیشه‌ای رنگی «🌐 ورود به سایت اختصاصی ما» به منوی اصلی ربات اضافه می‌شود و کاربران را مستقیماً به این وب‌سایت هدایت می‌کند.
+              به صورت پیش‌فرض تمام دکمه‌های «🌐 ورود به سایت» ربات‌ها به <span className="font-mono text-emerald-300" dir="ltr">https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother/</span> متصل هستند. در صورت نیاز می‌توانید آدرس اختصاصی دیگری وارد کنید.
             </p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

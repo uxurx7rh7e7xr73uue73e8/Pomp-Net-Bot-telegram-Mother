@@ -3,6 +3,8 @@ let inMemoryAuthToken: string | null = null;
 
 const API_BASE_STORAGE_KEY = 'pompnet_api_base';
 export const DEFAULT_GITHUB_PAGES_BACKEND = 'https://mohammadpompnetpanel.paroond.ir';
+export const FALLBACK_GITHUB_PAGES_BACKEND = 'https://ais-pre-tzldgcnrqvs3p3cqhiazcb-1017788827084.europe-west2.run.app';
+let sessionWorkingBackendOverride: string | null = null;
 
 function normalizeBaseUrl(raw: string | null | undefined): string {
   const trimmed = String(raw || '').trim().replace(/\/+$/, '');
@@ -19,6 +21,15 @@ function normalizeBaseUrl(raw: string | null | undefined): string {
 export function isGitHubPagesHost(): boolean {
   if (typeof window === 'undefined') return false;
   return window.location.hostname.toLowerCase().endsWith('.github.io');
+}
+
+function hasExplicitSavedApiBase(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return Boolean(normalizeBaseUrl(window.localStorage.getItem(API_BASE_STORAGE_KEY)));
+  } catch {
+    return false;
+  }
 }
 
 // Allow overriding backend API server via ?api=https://your-server.com
@@ -43,6 +54,9 @@ export function getApiBaseUrl(): string {
       // ignore storage restriction
     }
   }
+  if (sessionWorkingBackendOverride) {
+    return sessionWorkingBackendOverride;
+  }
   const envBase = normalizeBaseUrl(
     (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL
   );
@@ -54,6 +68,7 @@ export function getApiBaseUrl(): string {
 }
 
 export function setApiBaseUrl(url: string | null): void {
+  sessionWorkingBackendOverride = null;
   if (typeof window === 'undefined') return;
   try {
     const clean = normalizeBaseUrl(url);
@@ -82,6 +97,30 @@ export function getAuthToken(): string | null {
   return inMemoryAuthToken;
 }
 
+async function fetchParsedJson<T>(url: string, options: RequestInit, headers: Record<string, string>): Promise<T> {
+  const res = await fetch(url, {
+    ...options,
+    headers,
+  });
+
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    if (!res.ok) {
+      throw new Error(`خطای سرور (${res.status})`);
+    }
+    if (url.includes('/api/')) {
+      throw new Error('پاسخ JSON از سرور بک‌اند دریافت نشد. اتصال دامنه یا سرور بک‌اند را بررسی کنید.');
+    }
+    return (await res.text()) as unknown as T;
+  }
+
+  const data = (await res.json()) as T & { error?: string };
+  if (!res.ok) {
+    throw new Error(data.error || `خطای درخواست (${res.status})`);
+  }
+  return data;
+}
+
 export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = {
     ...(options.body ? { 'Content-Type': 'application/json' } : {}),
@@ -92,22 +131,27 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
     headers.Authorization = `Bearer ${inMemoryAuthToken}`;
   }
 
-  const res = await fetch(resolveApiUrl(path), {
-    ...options,
-    headers,
-  });
-
-  const contentType = res.headers.get('content-type') || '';
-  if (!contentType.includes('application/json')) {
-    if (!res.ok) {
-      throw new Error(`خطای سرور (${res.status})`);
+  const primaryUrl = resolveApiUrl(path);
+  try {
+    return await fetchParsedJson<T>(primaryUrl, options, headers);
+  } catch (primaryErr) {
+    if (
+      isGitHubPagesHost() &&
+      !hasExplicitSavedApiBase() &&
+      !sessionWorkingBackendOverride &&
+      !/^https?:\/\//i.test(path) &&
+      FALLBACK_GITHUB_PAGES_BACKEND &&
+      !primaryUrl.startsWith(FALLBACK_GITHUB_PAGES_BACKEND)
+    ) {
+      const fallbackUrl = `${FALLBACK_GITHUB_PAGES_BACKEND}${path.startsWith('/') ? path : `/${path}`}`;
+      try {
+        const res = await fetchParsedJson<T>(fallbackUrl, options, headers);
+        sessionWorkingBackendOverride = FALLBACK_GITHUB_PAGES_BACKEND;
+        return res;
+      } catch {
+        // Keep original error if fallback also fails
+      }
     }
-    return (await res.text()) as unknown as T;
+    throw primaryErr;
   }
-
-  const data = (await res.json()) as T & { error?: string };
-  if (!res.ok) {
-    throw new Error(data.error || `خطای درخواست (${res.status})`);
-  }
-  return data;
 }

@@ -234,7 +234,7 @@ export default function App() {
     language: 'fa' as 'fa' | 'en',
     admin_telegram_id: '',
     forced_channel: '',
-    website_url: '',
+    website_url: 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother/',
     vpn_enabled: defaultAllPreset.vpn_enabled,
     test_account_enabled: defaultAllPreset.test_account_enabled,
     games_enabled: defaultAllPreset.games_enabled,
@@ -2045,13 +2045,13 @@ export default function App() {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs text-slate-400 mb-1">آدرس سایت اختصاصی ربات (اختیاری)</label>
+                      <label className="block text-xs text-slate-400 mb-1">آدرس سایت دکمه‌های ربات (پیش‌فرض روی سایت رسمی گیت‌هاب)</label>
                       <input
                         dir="ltr"
                         type="url"
                         value={builderForm.website_url}
                         onChange={(e) => setBuilderForm({ ...builderForm, website_url: e.target.value })}
-                        placeholder="https://yourdomain.com"
+                        placeholder="https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother/"
                         className="w-full px-3.5 py-2.5 rounded-xl bg-black/50 border border-white/10 text-sm font-mono text-white"
                       />
                     </div>

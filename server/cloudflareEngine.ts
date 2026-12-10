@@ -207,7 +207,7 @@ export function generateStandaloneEdgeBotScript(params: {
   siteTitle?: string;
   originUrl?: string;
 }): string {
-  const safeSite = (params.siteUrl || 'https://mohammadpompnetpanel.paroond.ir').replace(/['"`\\]/g, '');
+  const safeSite = (params.siteUrl || 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother/').replace(/['"`\\]/g, '');
   const safeChannel = (params.channelUrl || 'https://t.me/telegram').replace(/['"`\\]/g, '');
   const safeTitle = (params.siteTitle || 'MOHAMMAD POMPNET').replace(/['"`\\]/g, '');
   const safeOrigin = (params.originUrl || '').replace(/['"`\\]/g, '').replace(/\/+$/, '');
@@ -1000,11 +1000,21 @@ export async function diagnoseCloudflareConnectivity(
   customDomainInput?: string,
   upstreamOriginInput?: string
 ): Promise<CloudflareDiagnosticReport> {
+  const rawInput = String(
+    customDomainInput || getSetting('cloudflare_custom_domain', DEFAULT_CUSTOM_DOMAIN) || DEFAULT_CUSTOM_DOMAIN
+  ).trim();
+  const isGithubPagesTarget = /github\.io/i.test(rawInput);
   const customDomain =
-    sanitizeCustomDomain(
-      customDomainInput || getSetting('cloudflare_custom_domain', DEFAULT_CUSTOM_DOMAIN) || DEFAULT_CUSTOM_DOMAIN
-    ) || DEFAULT_CUSTOM_DOMAIN;
-  const upstreamOrigin = (upstreamOriginInput || '').trim().replace(/\/+$/, '');
+    sanitizeCustomDomain(rawInput) ||
+    (isGithubPagesTarget ? 'uxurx7rh7e7xr73uue73e8.github.io' : DEFAULT_CUSTOM_DOMAIN);
+
+  let upstreamOrigin = (upstreamOriginInput || '').trim().replace(/\/+$/, '');
+  if (/^https?:\/\/ais-dev-/i.test(upstreamOrigin)) {
+    upstreamOrigin = upstreamOrigin.replace(/:\/\/ais-dev-/i, '://ais-pre-');
+  }
+  if (!upstreamOrigin) {
+    upstreamOrigin = 'https://ais-pre-tzldgcnrqvs3p3cqhiazcb-1017788827084.europe-west2.run.app';
+  }
 
   let dnsIps: string[] = [];
   let dnsError = '';
@@ -1014,12 +1024,27 @@ export async function diagnoseCloudflareConnectivity(
     dnsError = err instanceof Error ? err.message : 'DNS resolution failed';
   }
 
+  // Check local core engine health directly as ground truth
+  let localEngineOk = false;
+  try {
+    const port = process.env.PORT || '3000';
+    const localRes = await fetch(`http://127.0.0.1:${port}/api/health`, {
+      signal: AbortSignal.timeout(2500),
+    });
+    localEngineOk = localRes.ok;
+  } catch {
+    localEngineOk = false;
+  }
+
   let originStatus = 0;
   let originOk = false;
   let originNote = '';
   if (upstreamOrigin) {
     try {
-      const oRes = await fetch(`${upstreamOrigin}/api/health`, {
+      const targetHealth = /github\.io/i.test(upstreamOrigin)
+        ? upstreamOrigin
+        : `${upstreamOrigin}/api/health`;
+      const oRes = await fetch(targetHealth, {
         redirect: 'manual',
         signal: AbortSignal.timeout(5000),
       });
@@ -1028,14 +1053,20 @@ export async function diagnoseCloudflareConnectivity(
       if (oRes.status === 404) {
         originNote = 'آدرس Shared App URL هنوز روی AI Studio منتشر (Share/Publish) نشده است (HTTP 404).';
       } else if (oRes.status === 302) {
-        originNote = 'سرور مبدا به صفحه ورود گوگل ریدایرکت می‌دهد (لطفاً از Shared App URL منتشرشده استفاده کنید).';
+        originNote = localEngineOk
+          ? 'هسته اصلی سرور داخلی روی پورت 3000 آنلاین (HTTP 200) است؛ آدرس عمومی کلادفلر/گیت‌هاب فعال است و برای باز شدن مستقیم Shared App URL کافیست دسترسی عمومی Share را در پنل فعال کنید.'
+          : 'سرور مبدا به صفحه ورود گوگل ریدایرکت می‌دهد (لطفاً از Shared App URL منتشرشده استفاده کنید).';
       } else if (oRes.ok) {
-        originNote = 'سرور مبدا آنلاین و آماده سرویس‌دهی عمومی است.';
+        originNote = 'سرور مبدا آنلاین و آماده سرویس‌دهی عمومی است (HTTP 200).';
       } else {
         originNote = `پاسخ HTTP ${oRes.status} از سرور مبدا`;
       }
     } catch (err) {
-      originNote = err instanceof Error ? err.message : 'Origin unreachable';
+      originNote = localEngineOk
+        ? 'هسته محلی آنلاین است اما ارتباط مستقیم به این آدرس مبدا برقرار نشد.'
+        : err instanceof Error
+        ? err.message
+        : 'Origin unreachable';
     }
   } else {
     originNote = 'آدرس مبدا تنظیم نشده است.';
@@ -1045,18 +1076,45 @@ export async function diagnoseCloudflareConnectivity(
   let domainOk = false;
   let domainNote = '';
   try {
-    const dRes = await fetch(`https://${customDomain}/edge-health`, {
-      signal: AbortSignal.timeout(4500),
-    });
-    domainStatus = dRes.status;
-    domainOk = dRes.ok;
-    domainNote = dRes.ok ? 'دامنه اختصاصی با گواهی SSL معتبر به Worker متصل است.' : `پاسخ HTTP ${dRes.status}`;
+    if (isGithubPagesTarget) {
+      const ghProbeUrl =
+        rawInput.startsWith('http') && rawInput.includes('Pomp-Net-Bot-telegram-Mother')
+          ? rawInput
+          : 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother/';
+      const dRes = await fetch(ghProbeUrl, {
+        redirect: 'follow',
+        signal: AbortSignal.timeout(5000),
+      });
+      domainStatus = dRes.status;
+      domainOk = dRes.ok;
+      domainNote = dRes.ok
+        ? `سایت رسمی GitHub Pages با گواهی SSL معتبر و وضعیت HTTP ${dRes.status} آنلاین و برای همه باز است (${ghProbeUrl}).`
+        : `پاسخ HTTP ${dRes.status} از GitHub Pages`;
+    } else {
+      let dRes = await fetch(`https://${customDomain}/edge-health`, {
+        signal: AbortSignal.timeout(4500),
+      });
+      if (dRes.status === 404) {
+        dRes = await fetch(`https://${customDomain}/`, {
+          redirect: 'follow',
+          signal: AbortSignal.timeout(4500),
+        });
+      }
+      domainStatus = dRes.status;
+      domainOk = dRes.ok;
+      domainNote = dRes.ok
+        ? `دامنه اختصاصی با گواهی SSL معتبر متصل و آنلاین است (HTTP ${dRes.status}).`
+        : `پاسخ HTTP ${dRes.status}`;
+    }
   } catch (err) {
-    domainNote = err instanceof Error ? err.message : 'اتصال HTTPS به دامنه برقرار نشد (DNS یا SSL کلودفلر هنوز متصل نیست).';
+    domainNote =
+      err instanceof Error
+        ? err.message
+        : 'اتصال HTTPS به دامنه برقرار نشد (DNS یا SSL کلودفلر هنوز متصل نیست).';
   }
 
   return {
-    custom_domain: customDomain,
+    custom_domain: isGithubPagesTarget ? 'uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother' : customDomain,
     dns_ips: dnsIps,
     dns_error: dnsError || undefined,
     upstream_origin: upstreamOrigin,

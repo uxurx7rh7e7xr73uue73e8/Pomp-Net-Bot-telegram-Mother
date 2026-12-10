@@ -309,7 +309,7 @@ export function resolveBotModePreset(mode: BotModeId) {
     escrow_mediator: 'ربات واسطه معامله امن (Escrow) با ثبت قرارداد دوطرفه',
     event_rsvp_ticket: 'ربات ثبت‌نام رویداد، وبینار و صدور بلیت QR اختصاصی',
     edu_course_channel: 'مرکز کانال آموزشی و نشر شیشه‌ای (عنوان + متن + توضیحات + دکمه‌های رنگی ورود فوری به کانال)',
-    cloudflare_worker_ops: 'ربات کنترل استقرار کلودفلر ورکر و دامنه اختصاصی (mohammadpompnetpanel.paroond.ir)',
+    cloudflare_worker_ops: 'ربات کنترل استقرار کلودفلر ورکر و لینک رسمی سایت (Pomp-Net-Bot-telegram-Mother)',
     site_button_only: 'ربات معرفی وب‌سایت (فقط دکمه شیشه‌ای ورود فوری به سایت باز برای همه)',
     blueprint_specialist: 'ربات تخصصی پیشرفته انتخابی از بانک ۱۰۰۰+ ربات حرفه‌ای جهان',
     vip_channel_gatekeeper: 'دروازه‌بان هوشمند کانال VIP و تایید حق عضویت با لینک اختصاصی',
@@ -986,82 +986,40 @@ export function isPreviewOnlySiteUrl(url: string): boolean {
 }
 
 const DEFAULT_GITHUB_REPO_URL = 'https://github.com/uxurx7rh7e7xr73uue73e8/Pomp-Net-Bot-telegram-Mother';
-const DEFAULT_GITHUB_PAGES_URL = 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother';
-const DEFAULT_LIVE_SHARED_URL = 'https://ais-pre-tzldgcnrqvs3p3cqhiazcb-1017788827084.europe-west2.run.app';
-const DEFAULT_PUBLIC_SHARE_URL = `https://${DEFAULT_CUSTOM_DOMAIN}`;
-const DEFAULT_FALLBACK_RUN_URL = 'https://ais-dev-tzldgcnrqvs3p3cqhiazcb-1017788827084.europe-west2.run.app';
+const DEFAULT_GITHUB_PAGES_URL = 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother/';
+const DEFAULT_LIVE_SHARED_URL = 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother/';
+const DEFAULT_PUBLIC_SHARE_URL = DEFAULT_GITHUB_PAGES_URL;
+const DEFAULT_FALLBACK_RUN_URL = 'https://ais-pre-tzldgcnrqvs3p3cqhiazcb-1017788827084.europe-west2.run.app';
 
-let githubPagesVerified200 = true;
-let lastGithubPagesProbeAt = 0;
-
-function triggerGithubPagesProbeIfDue(): void {
-  const now = Date.now();
-  const minInterval = githubPagesVerified200 ? 5 * 60 * 1000 : 20 * 1000;
-  if (now - lastGithubPagesProbeAt < minInterval) return;
-  lastGithubPagesProbeAt = now;
-  fetch(`${DEFAULT_GITHUB_PAGES_URL}/`, { method: 'HEAD', signal: AbortSignal.timeout(3500) })
-    .then((r) => {
-      const ok200 = r.status >= 200 && r.status < 300;
-      githubPagesVerified200 = ok200;
-      if (ok200) {
-        try {
-          const cur = getSetting('public_app_url', '').trim();
-          if (
-            !cur ||
-            cur === DEFAULT_LIVE_SHARED_URL ||
-            isPreviewOnlySiteUrl(cur) ||
-            /^https?:\/\/uxurx7rh7e7xr73uue73e8\.github\.io\/?$/i.test(cur)
-          ) {
-            setSetting('public_app_url', DEFAULT_GITHUB_PAGES_URL);
-          }
-        } catch {
-          // db may not be initialized yet at module load
-        }
-      }
-    })
-    .catch(() => {
-      githubPagesVerified200 = false;
-    });
+function isLegacyOrOutdatedSiteUrl(url: string): boolean {
+  const u = String(url || '').trim();
+  if (!u) return true;
+  if (/:\/\/ais-(dev|pre)-/i.test(u)) return true;
+  if (/mohammadpompnetpanel\.paroond\.ir/i.test(u)) return true;
+  if (/^https?:\/\/uxurx7rh7e7xr73uue73e8\.github\.io\/?$/i.test(u)) return true;
+  if (/\.workers\.dev/i.test(u)) return true;
+  return false;
 }
-triggerGithubPagesProbeIfDue();
 
 export function getPublicSiteUrl(): string {
-  triggerGithubPagesProbeIfDue();
   const dbPublicRaw = getSetting('public_app_url', '').trim();
-  const dbPublic = /^https?:\/\/uxurx7rh7e7xr73uue73e8\.github\.io\/?$/i.test(dbPublicRaw)
-    ? DEFAULT_GITHUB_PAGES_URL
-    : dbPublicRaw;
-  const cfPublic = getSavedCloudflareWorkerUrl();
-  const sharedEnv = (process.env.SHARED_APP_URL || process.env.PUBLIC_APP_URL || '').trim();
-  const appEnv = (process.env.APP_URL || '').trim();
-  const isUnverifiedGithub = (u: string) => /\.github\.io/i.test(u) && !githubPagesVerified200;
-  const isDefaultLiveShared = dbPublic === DEFAULT_LIVE_SHARED_URL;
-  const ordered = [
-    ...(githubPagesVerified200 && (!dbPublic || isDefaultLiveShared || isPreviewOnlySiteUrl(dbPublic))
-      ? [DEFAULT_GITHUB_PAGES_URL]
-      : []),
-    ...(dbPublic && !isPreviewOnlySiteUrl(dbPublic) && !isUnverifiedGithub(dbPublic) ? [dbPublic] : []),
-    ...(sharedEnv ? [sharedEnv] : []),
-    DEFAULT_LIVE_SHARED_URL,
-    ...(cfPublic ? [cfPublic] : []),
-    ...(githubPagesVerified200 ? [DEFAULT_GITHUB_PAGES_URL] : []),
-    appEnv,
-    DEFAULT_FALLBACK_RUN_URL,
-    DEFAULT_PUBLIC_SHARE_URL,
-  ];
-  for (const raw of ordered) {
-    if (!raw || raw.includes('MY_APP_URL')) continue;
-    if (/^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?/i.test(raw)) continue;
-    const clean = sanitizeWebsiteUrl(raw);
-    if (clean) return clean;
+  if (dbPublicRaw && !isLegacyOrOutdatedSiteUrl(dbPublicRaw)) {
+    const clean = sanitizeWebsiteUrl(dbPublicRaw);
+    if (clean) {
+      return clean === 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother'
+        ? DEFAULT_GITHUB_PAGES_URL
+        : clean;
+    }
   }
-  return DEFAULT_LIVE_SHARED_URL;
+  return DEFAULT_GITHUB_PAGES_URL;
 }
 
 export function getUpstreamOriginUrl(): string {
-  const appEnv = (process.env.APP_URL || '').trim();
-  const sharedEnv = (process.env.SHARED_APP_URL || process.env.PUBLIC_APP_URL || '').trim();
-  const candidates = [sharedEnv, DEFAULT_FALLBACK_RUN_URL, appEnv];
+  const dbOrigin = getSetting('cloudflare_origin_url', '').trim();
+  const appEnv = (process.env.APP_URL || '').trim().replace(/:\/\/ais-dev-/i, '://ais-pre-');
+  const sharedEnv = (process.env.SHARED_APP_URL || process.env.PUBLIC_APP_URL || '').trim().replace(/:\/\/ais-dev-/i, '://ais-pre-');
+  const normalizedDbOrigin = dbOrigin.replace(/:\/\/ais-dev-/i, '://ais-pre-');
+  const candidates = [normalizedDbOrigin, sharedEnv, DEFAULT_FALLBACK_RUN_URL, appEnv];
   for (const raw of candidates) {
     if (!raw || raw.includes('MY_APP_URL')) continue;
     if (/^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?/i.test(raw)) continue;
@@ -1083,7 +1041,7 @@ export function buildSiteUrl(params?: Record<string, string>): string {
   if (!base) return '';
   if (!params || Object.keys(params).length === 0) return base;
   const qs = new URLSearchParams(params).toString();
-  return `${base}/?${qs}`;
+  return `${base.replace(/\/+$/, '')}/?${qs}`;
 }
 
 export function buildAuthedSiteUrl(
@@ -1103,7 +1061,7 @@ export function buildAuthedSiteUrl(
       tab: params.tab,
     });
   }
-  return `${base}/?${new URLSearchParams(query).toString()}`;
+  return `${base.replace(/\/+$/, '')}/?${new URLSearchParams(query).toString()}`;
 }
 
 const VIVID_STYLES: Array<'primary' | 'success' | 'danger'> = ['primary', 'success', 'danger'];
@@ -1272,6 +1230,24 @@ const telegramUnauthorizedTokenUntil = new Map<string, number>();
 const masterAdminNotifyCooldown = new Map<string, number>();
 const masterAdminEventCooldown = new Map<string, number>();
 
+function getPersistedCooldownUntil(key: string): number {
+  try {
+    const raw = getSetting(`tg_cd:${key}`, '');
+    const ts = Number.parseInt(raw, 10);
+    return Number.isFinite(ts) ? ts : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function setPersistedCooldownUntil(key: string, untilMs: number): void {
+  try {
+    setSetting(`tg_cd:${key}`, String(untilMs));
+  } catch {
+    // ignore
+  }
+}
+
 function buildTttKeyboard(board: Array<'X' | 'O' | ''>, prefix: string, gameOver: boolean) {
   const rows: TgInlineButton[][] = [];
   for (let r = 0; r < 3; r += 1) {
@@ -1350,15 +1326,21 @@ export async function telegramApi<T = unknown>(
   const rateKey = `${tokPrefix}:${method}${chatScope}`;
 
   if (method === 'getMe') {
-    const unauthUntil = telegramUnauthorizedTokenUntil.get(cleanTok) || 0;
+    const memUntil = telegramUnauthorizedTokenUntil.get(cleanTok) || 0;
+    const dbUntil = getPersistedCooldownUntil(`unauth:${tokPrefix}`);
+    const unauthUntil = Math.max(memUntil, dbUntil);
     if (Date.now() < unauthUntil) {
+      telegramUnauthorizedTokenUntil.set(cleanTok, unauthUntil);
       return { ok: false, error_code: 401, description: 'Unauthorized (cached token cooldown)' };
     }
   }
 
   if (method !== 'getUpdates') {
-    const rateUntil = telegramRateLimitUntil.get(rateKey) || 0;
+    const memRate = telegramRateLimitUntil.get(rateKey) || 0;
+    const dbRate = getPersistedCooldownUntil(`rl:${rateKey}`);
+    const rateUntil = Math.max(memRate, dbRate);
     if (Date.now() < rateUntil) {
+      telegramRateLimitUntil.set(rateKey, rateUntil);
       const remSec = Math.max(1, Math.ceil((rateUntil - Date.now()) / 1000));
       return { ok: false, error_code: 429, description: `Too Many Requests: cooldown ${remSec}s` };
     }
@@ -1433,7 +1415,11 @@ export async function telegramApi<T = unknown>(
         const retryAfterSec =
           typeof lastRes.parameters?.retry_after === 'number' ? lastRes.parameters.retry_after : 10;
         if (retryAfterSec > 5) {
-          telegramRateLimitUntil.set(rateKey, Date.now() + Math.min(retryAfterSec, 86400) * 1000);
+          const untilMs = Date.now() + Math.min(retryAfterSec, 86400) * 1000;
+          telegramRateLimitUntil.set(rateKey, untilMs);
+          if (retryAfterSec > 15) {
+            setPersistedCooldownUntil(`rl:${rateKey}`, untilMs);
+          }
           break;
         }
       }
@@ -1477,12 +1463,15 @@ export async function telegramApi<T = unknown>(
 
   if (res.ok && method === 'getMe') {
     telegramUnauthorizedTokenUntil.delete(cleanTok);
+    setPersistedCooldownUntil(`unauth:${tokPrefix}`, 0);
   }
 
   if (!res.ok && method !== 'getUpdates' && !signal?.aborted) {
-    if (res.error_code === 401 && method === 'getMe') {
-      telegramUnauthorizedTokenUntil.set(cleanTok, Date.now() + 10 * 60 * 1000);
-      console.warn(`[TG_API_WARN] getMe 401 Unauthorized for bot ${tokPrefix} (paused 10m)`);
+    if (res.error_code === 401) {
+      const untilMs = Date.now() + 6 * 60 * 60 * 1000;
+      telegramUnauthorizedTokenUntil.set(cleanTok, untilMs);
+      setPersistedCooldownUntil(`unauth:${tokPrefix}`, untilMs);
+      console.warn(`[TG_API_WARN] ${method} 401 Unauthorized for bot ${tokPrefix} (paused 6h)`);
     } else if (res.error_code === 429) {
       console.warn(`[TG_API_WARN] ${method} 429 flood-wait active for ${rateKey}: ${res.description || '429'}`);
     } else {
@@ -2280,6 +2269,10 @@ function getMasterGlassKeyboard(isSuperAdmin: boolean, lang: 'fa' | 'en' = 'fa')
     { text: lang === 'en' ? '⚡ Proxy Bot' : '⚡ ربات پروکسی', url: POMPNET_PROXY_BOT_URL, style: 'success' },
   ]);
 
+  rows.push([
+    { text: lang === 'en' ? '🌐 Open Live Web Panel' : '🌐 ورود به سایت و پنل وب', url: getPublicSiteUrl(), style: 'success' },
+  ]);
+
   if (masterMiniAppUrl.startsWith('https://')) {
     rows.push([
       {
@@ -2457,7 +2450,7 @@ export async function createChildFaoximaBot(params: {
   const welcomeByModeFa: Record<BotModeId, string> = {
     channel_post_studio: `👑 به مرکز فرماندهی و نشر شیشه‌ای «${params.shopName}» خوش آمدید!\n\n✨ بنر/ویدیو بفرستید، کپشن بسازید، دکمه‌های رنگارنگ شیشه‌ای با چیدمان خاص بچینید و در کانال یا گپ و پیوی منتشر کنید:`,
     edu_course_channel: `📚 به مرکز آموزشی و نشر شیشه‌ای «${params.shopName}» خوش آمدید!\n\n✨ مطالب آموزشی خود را با عنوان، متن، توضیحات کامل و دکمه‌های رنگی ورود فوری به کانال بسازید و منتشر کنید:`,
-    cloudflare_worker_ops: `☁️ به مرکز کنترل کلودفلر ورکر و دامنه اختصاصی «${params.shopName}» خوش آمدید!\n\n🌐 لینک مستقیم سایت باز برای همه کاربران (mohammadpompnetpanel.paroond.ir) و اسکریپت‌های Cloudflare Worker در اختیار شماست:`,
+    cloudflare_worker_ops: `☁️ به مرکز کنترل کلودفلر ورکر و لینک رسمی «${params.shopName}» خوش آمدید!\n\n🌐 لینک مستقیم سایت باز برای همه کاربران (${DEFAULT_GITHUB_PAGES_URL}) و اسکریپت‌های Cloudflare Worker در اختیار شماست:`,
     site_button_only: `🌐 به درگاه رسمی «${params.shopName}» خوش آمدید!\n\n👇 برای ورود فوری و مستقیم به وب‌سایت روی دکمه شیشه‌ای زیر بزنید:`,
     blueprint_specialist: blueprintInfo
       ? `🧩 به ربات تخصصی «${blueprintInfo.title}» (${params.shopName}) خوش آمدید!\n📂 دسته: ${blueprintInfo.categoryTitle}\n✨ ${blueprintInfo.desc}`
@@ -3009,10 +3002,10 @@ export async function handleMasterBotUpdate(masterToken: string, update: Telegra
             { text: userLang === 'en' ? '📚 Full Guide' : '📚 راهنمای استفاده', callback_data: 'mmenu:help', style: 'success' },
           ],
           [
-            { text: userLang === 'en' ? '⚙️ Settings' : '⚙️ تنظیمات و حساب', callback_data: 'mmenu:settings', style: 'primary' },
+            { text: userLang === 'en' ? '🌐 Open Live Web Panel' : '🌐 ورود به سایت و پنل وب', url: getPublicSiteUrl(), style: 'primary' as TgButtonStyle },
             ...(masterMiniAppUrl.startsWith('https://')
               ? [{ text: userLang === 'en' ? '📱 Open Mini App' : '📱 مینی‌اپ ربات‌ساز', web_app: { url: masterMiniAppUrl }, style: 'success' as TgButtonStyle }]
-              : [{ text: userLang === 'en' ? '🌐 Web Platform' : '🌐 پنل وب', url: getPublicSiteUrl(), style: 'success' as TgButtonStyle }]),
+              : []),
           ],
           [{ text: userLang === 'en' ? '🏠 Home' : '🏠 خانه', callback_data: 'mmenu:home', style: 'danger' }],
         ];
@@ -6200,7 +6193,8 @@ function getChildGlassMainKeyboard(
   const rows: TgInlineButton[][] = [];
   const { botMode, siteButtonOnly, vpnOn, isVpnMode, testOn, gamesOn, anonOn, aiOn, proxyOn, qrOn, allowBuilderPromo } =
     resolveEffectiveBotFlags(settings);
-  const customSiteUrl = botMode === 'vpn_shop' ? '' : sanitizeWebsiteUrl(settings.website_url);
+  const rawCustomSite = botMode === 'vpn_shop' ? '' : sanitizeWebsiteUrl(settings.website_url);
+  const customSiteUrl = rawCustomSite && !isLegacyOrOutdatedSiteUrl(rawCustomSite) ? rawCustomSite : '';
   const publicSiteOpenUrl = customSiteUrl || getPublicSiteUrl();
   const miniAppUrl = buildSiteUrl(tgId ? { miniapp: botId, tg: tgId } : { miniapp: botId });
   const masterMiniAppUrl = buildSiteUrl({ miniapp: 'master' });
@@ -6891,7 +6885,7 @@ const POMPNET_OFFICIAL_CENTER_CAPTION = [
   '',
   '💻 <b>GITHUB & WEB PANEL</b>',
   `🚀 مخزن اصلی پروژه: ${DEFAULT_GITHUB_REPO_URL}`,
-  `🌐 پنل وب زنده: ${DEFAULT_LIVE_SHARED_URL}/`,
+  `🌐 پنل وب زنده: ${DEFAULT_GITHUB_PAGES_URL}`,
   '',
   '━━━━━━━━━━━━━━━━━━',
   '👑 <b>POMP NET MOHAMMAD</b>',
@@ -21354,15 +21348,19 @@ class TelegramBotOrchestrator {
         }
 
         // 2. ALL BOTS WATCHDOG & AUTO-HEAL (PERMANENT 24/7)
-        const allBots = db.prepare(`SELECT id, status, telegram_bot_id, bot_username FROM bots`).all() as Array<{
+        const allBots = db.prepare(`SELECT id, status, telegram_bot_id, bot_username, last_error FROM bots`).all() as Array<{
           id: string;
           status: string;
           telegram_bot_id: string;
           bot_username: string;
+          last_error: string | null;
         }>;
         for (const b of allBots) {
-          const retryCooldown = this.botRetryCooldownUntil.get(b.id) || 0;
+          const memCooldown = this.botRetryCooldownUntil.get(b.id) || 0;
+          const dbCooldown = getPersistedCooldownUntil(`unauth_bot:${b.id}`);
+          const retryCooldown = Math.max(memCooldown, dbCooldown);
           if (retryCooldown > now) {
+            this.botRetryCooldownUntil.set(b.id, retryCooldown);
             continue;
           }
           if (b.status !== 'active') {
@@ -21603,7 +21601,7 @@ class TelegramBotOrchestrator {
     return { ok: true, username: check.bot.username };
   }
 
-  async startBot(botId: string, _options?: { preserveStatus?: boolean }): Promise<{ ok: boolean; error?: string }> {
+  async startBot(botId: string, options?: { preserveStatus?: boolean; forceVerify?: boolean }): Promise<{ ok: boolean; error?: string }> {
     if (this.startingBots.has(botId)) {
       return { ok: true };
     }
@@ -21662,10 +21660,34 @@ class TelegramBotOrchestrator {
         // ignore
       }
 
+      const tokPrefix = token.split(':')[0] || token.slice(0, 12);
+      const tokHash = crypto.createHash('sha1').update(token).digest('hex').slice(0, 12);
+      if (options?.forceVerify) {
+        this.botRetryCooldownUntil.delete(botId);
+        telegramUnauthorizedTokenUntil.delete(token.trim());
+        setPersistedCooldownUntil(`unauth_tok:${botId}:${tokHash}`, 0);
+        setPersistedCooldownUntil(`unauth_bot:${botId}`, 0);
+        setPersistedCooldownUntil(`unauth:${tokPrefix}`, 0);
+      }
+      const dbCooldown = options?.forceVerify ? 0 : getPersistedCooldownUntil(`unauth_tok:${botId}:${tokHash}`);
+      if (dbCooldown > Date.now()) {
+        const errMsg = (bot as unknown as { last_error?: string }).last_error || 'توکن توسط تلگرام رد شد (در انتظار توکن جدید)';
+        this.botRetryCooldownUntil.set(botId, dbCooldown);
+        this.upsertChildHealth(botId, {
+          state: 'disconnected',
+          is_polling: false,
+          latency_ms: null,
+          last_error: errMsg,
+        });
+        return { ok: false, error: errMsg };
+      }
       const check = await validateTelegramToken(token);
       if (!check.ok && (check.errorCode === 401 || check.errorCode === 400)) {
         const errMsg = check.error || 'توکن توسط تلگرام رد شد (نامعتبر یا باطل شده)';
-        this.botRetryCooldownUntil.set(botId, Date.now() + 10 * 60 * 1000);
+        const untilMs = Date.now() + 6 * 60 * 60 * 1000;
+        this.botRetryCooldownUntil.set(botId, untilMs);
+        setPersistedCooldownUntil(`unauth_tok:${botId}:${tokHash}`, untilMs);
+        setPersistedCooldownUntil(`unauth_bot:${botId}`, untilMs);
         db.prepare(`UPDATE bots SET status = 'error', last_error = ?, updated_at = ? WHERE id = ?`).run(
           errMsg,
           new Date().toISOString(),
@@ -21685,11 +21707,11 @@ class TelegramBotOrchestrator {
           botId,
           title: `خطای توکن ربات @${bot.bot_username}`,
           message: errMsg,
-          telegramText: `⚠️ خطای توکن ربات\n🤖 @${bot.bot_username}\nعلت: ${errMsg}`,
         });
         return { ok: false, error: errMsg };
       }
       this.botRetryCooldownUntil.delete(botId);
+      setPersistedCooldownUntil(`unauth_bot:${botId}`, 0);
 
       if (!check.ok) {
         // Transient network / timeout / abort error: DO NOT fail or alarm — jump straight into self-healing pollLoop!
@@ -21828,6 +21850,7 @@ class TelegramBotOrchestrator {
   ): Promise<void> {
     let offset = 0;
     let consecutiveErrors = 0;
+    let consecutiveConflicts = 0;
     const isMaster = label === 'MASTER';
     const childBotId = label.startsWith('CHILD:') ? label.slice(6) : '';
 
@@ -21853,12 +21876,13 @@ class TelegramBotOrchestrator {
           }
 
           const pollStart = Date.now();
+          const pollTimeoutSec = consecutiveConflicts >= 3 ? 4 : consecutiveConflicts > 0 ? 10 : 25;
           const res = await telegramApi<TelegramUpdate[]>(
             token,
             'getUpdates',
             {
               offset,
-              timeout: 25,
+              timeout: pollTimeoutSec,
               allowed_updates: isMaster
                 ? ['message', 'callback_query', 'inline_query', 'managed_bot']
                 : [
@@ -21888,6 +21912,38 @@ class TelegramBotOrchestrator {
 
             // Normal long-poll timeout, transient network abort, or socket reset: keep alive & retry!
             if (/abort|timeout|network|econnreset|etimedout|fetch failed|enotfound/i.test(desc)) {
+              await new Promise((r) => setTimeout(r, 250));
+              continue;
+            }
+
+            if (res.error_code === 409) {
+              consecutiveConflicts += 1;
+              if (consecutiveConflicts === 1 || consecutiveConflicts % 20 === 0) {
+                await telegramApi(token, 'deleteWebhook', { drop_pending_updates: false }).catch(() => undefined);
+              }
+              const lastOkIso = isMaster
+                ? this.lastPollOkAt
+                : childBotId
+                ? this.botHealth.get(childBotId)?.last_poll_ok_at || ''
+                : '';
+              const recentlyOk = lastOkIso ? Date.now() - Date.parse(lastOkIso) < 45000 : false;
+              if (consecutiveConflicts >= 3 || !recentlyOk) {
+                if (isMaster) {
+                  this.lastPollError = 'همگام‌سازی صف تلگرام (409)';
+                  this.masterReconnectAttempts = consecutiveConflicts;
+                  this.masterState = 'connecting';
+                } else if (childBotId) {
+                  this.upsertChildHealth(childBotId, {
+                    state: 'connecting',
+                    is_polling: true,
+                    reconnect_attempts: consecutiveConflicts,
+                    last_error: 'همگام‌سازی صف تلگرام (409)',
+                  });
+                }
+              }
+              if (consecutiveConflicts === 1 || consecutiveConflicts % 10 === 0) {
+                console.warn(`[${label}] polling sync (409 conflict #${consecutiveConflicts})`);
+              }
               await new Promise((r) => setTimeout(r, 250));
               continue;
             }
@@ -21939,17 +21995,13 @@ class TelegramBotOrchestrator {
               }
               break;
             }
-            if (res.error_code === 409) {
-              await telegramApi(token, 'deleteWebhook', { drop_pending_updates: false }).catch(() => undefined);
-              await new Promise((r) => setTimeout(r, 1200));
-              continue;
-            }
             const backoffMs = Math.min(6000, 800 * Math.pow(1.4, Math.min(consecutiveErrors, 3)));
             await new Promise((r) => setTimeout(r, backoffMs));
             continue;
           }
 
           consecutiveErrors = 0;
+          consecutiveConflicts = 0;
           const okNow = new Date().toISOString();
           const pollDuration = Date.now() - pollStart;
           const updates = Array.isArray(res.result) ? res.result : [];

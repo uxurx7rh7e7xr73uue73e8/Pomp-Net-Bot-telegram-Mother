@@ -18,12 +18,11 @@ import {
   ShieldCheck,
   ShoppingBag,
   Sparkles,
-  Square,
   Trash2,
   Wallet,
   Wifi,
 } from 'lucide-react';
-import { apiRequest, setAuthToken } from '../api';
+import { apiRequest, getApiBaseUrl, isGitHubPagesHost, setApiBaseUrl, setAuthToken } from '../api';
 import { BOT_MODE_PRESETS, type BotModeId, type BotRecord, type UserProfile } from '../types';
 import { BlueprintCatalogPicker, type CatalogBlueprintItem } from './BlueprintCatalogPicker';
 import { BotConnectionBadge } from './BotConnectionHealthCard';
@@ -94,6 +93,7 @@ interface ChildMiniAppResponse {
     language: string;
     status: string;
     website_url: string;
+    forced_channel?: string;
     support_username: string;
     extra_gb_price_toman: number;
     tutorial_text: string;
@@ -107,11 +107,16 @@ interface ChildMiniAppResponse {
     test_account_enabled: boolean;
     games_enabled: boolean;
     anon_chat_enabled: boolean;
-    ai_chat_enabled: boolean;
     proxy_enabled: boolean;
     qr_enabled?: boolean;
     allow_builder_promo?: boolean;
     proxies: Array<{ id: string; label: string; url: string }>;
+  };
+  stats?: {
+    customers_count: number;
+    orders_count: number;
+    panels_count: number;
+    is_live_polling: boolean;
   };
   is_admin?: boolean;
   proxy_bot_username?: string;
@@ -119,6 +124,7 @@ interface ChildMiniAppResponse {
   products: ChildMiniAppProduct[];
   customer: {
     verified: boolean;
+    telegram_id?: string;
     first_name: string;
     balance_toman: number;
     points: number;
@@ -148,22 +154,16 @@ interface TelegramMiniAppProps {
 
 export function TelegramMiniApp({ initialMode, onExitToSite }: TelegramMiniAppProps) {
   const [mode, setMode] = useState<string>(initialMode);
-  const [initData, setInitData] = useState<string>('');
+  const [initData, setInitData] = useState<string>(() => getTgWebApp()?.initData || '');
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [apiBaseInput, setApiBaseInput] = useState<string>(() => getApiBaseUrl());
 
   // Master Mini App state
   const [masterData, setMasterData] = useState<MasterMiniAppResponse | null>(null);
   const [masterTab, setMasterTab] = useState<'build' | 'bots'>('build');
-  const [authFormMode, setAuthFormMode] = useState<'login' | 'register'>('login');
   const [authLogin, setAuthLogin] = useState({ identifier: '', password: '' });
-  const [authRegister, setAuthRegister] = useState({
-    username: '',
-    full_name: '',
-    telegram_id: '',
-    password: '',
-  });
   const [tokenInput, setTokenInput] = useState('');
   const [showTokenInput, setShowTokenInput] = useState(false);
   const [validatedBot, setValidatedBot] = useState<{
@@ -177,7 +177,7 @@ export function TelegramMiniApp({ initialMode, onExitToSite }: TelegramMiniAppPr
     blueprint_title: '',
     site_button_only: false,
     shop_name: '',
-    website_url: '',
+    website_url: 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother/',
     forced_channel: '',
     admin_telegram_id: '',
     welcome_message: '',
@@ -206,10 +206,26 @@ export function TelegramMiniApp({ initialMode, onExitToSite }: TelegramMiniAppPr
     secret: '',
     inbound_id: '',
   });
+  const [miniProductForm, setMiniProductForm] = useState({
+    name_product: '',
+    category: 'عمومی',
+    price_toman: 99000,
+    volume_gb: 50,
+    duration_days: 30,
+    is_test_account: false,
+  });
+  const [miniSettingsForm, setMiniSettingsForm] = useState({
+    website_url: 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother/',
+    forced_channel: '',
+    support_username: '',
+    card_number: '',
+    card_owner: '',
+  });
 
   useEffect(() => {
-    const tg = getTgWebApp();
-    if (tg) {
+    const syncTg = () => {
+      const tg = getTgWebApp();
+      if (!tg) return;
       try {
         tg.ready?.();
         tg.expand?.();
@@ -218,8 +234,13 @@ export function TelegramMiniApp({ initialMode, onExitToSite }: TelegramMiniAppPr
       } catch {
         // ignore WebApp styling fallback
       }
-      setInitData(tg.initData || '');
-    }
+      if (tg.initData) {
+        setInitData((prev) => prev || tg.initData || '');
+      }
+    };
+    syncTg();
+    const timer = window.setTimeout(syncTg, 250);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const miniFetch = useCallback(
@@ -243,11 +264,19 @@ export function TelegramMiniApp({ initialMode, onExitToSite }: TelegramMiniAppPr
         setMasterData(res);
       } else {
         const params = new URLSearchParams(window.location.search);
-        const tgQuery = params.get('tg');
+        const tgQuery = params.get('tg') || String(getTgWebApp()?.initDataUnsafe?.user?.id || '');
         const tabQuery = params.get('tab');
         const qs = tgQuery ? `?tg=${encodeURIComponent(tgQuery)}` : '';
         const res = await miniFetch<ChildMiniAppResponse>(`/api/public/miniapp/${encodeURIComponent(mode)}${qs}`);
         setChildData(res);
+        setMiniSettingsForm({
+          website_url:
+            res.bot.website_url || 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother/',
+          forced_channel: res.bot.forced_channel || '',
+          support_username: res.bot.support_username || '',
+          card_number: res.bot.card_number || '',
+          card_owner: res.bot.card_owner || '',
+        });
         if (res.is_admin && tabQuery === 'panels') {
           setChildTab('panels');
         } else if (tabQuery === 'hub') {
@@ -309,24 +338,6 @@ export function TelegramMiniApp({ initialMode, onExitToSite }: TelegramMiniAppPr
     }
   };
 
-  const handleWebRegisterInMiniApp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setNotice(null);
-    try {
-      const res = await apiRequest<{ token: string }>('/api/auth/register', {
-        method: 'POST',
-        body: JSON.stringify(authRegister),
-      });
-      setAuthToken(res.token);
-      await loadCurrentMode();
-    } catch (err) {
-      setNotice({ type: 'err', text: err instanceof Error ? err.message : 'خطا در ثبت‌نام' });
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleValidateToken = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -382,7 +393,7 @@ export function TelegramMiniApp({ initialMode, onExitToSite }: TelegramMiniAppPr
         blueprint_title: '',
         site_button_only: false,
         shop_name: '',
-        website_url: '',
+        website_url: 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother/',
         forced_channel: '',
         admin_telegram_id: '',
         welcome_message: '',
@@ -404,8 +415,15 @@ export function TelegramMiniApp({ initialMode, onExitToSite }: TelegramMiniAppPr
     setBusy(true);
     setNotice(null);
     try {
-      await miniFetch(`/api/public/miniapp/master/bots/${encodeURIComponent(botId)}/toggle`, {
-        method: 'POST',
+      const res = await miniFetch<{ permanent_active_mode?: boolean }>(
+        `/api/public/miniapp/master/bots/${encodeURIComponent(botId)}/toggle`,
+        { method: 'POST' }
+      );
+      setNotice({
+        type: 'ok',
+        text: res.permanent_active_mode
+          ? 'ربات ۲۴/۷ قفل است و اتصال آن به‌صورت زنده رفرش و تثبیت شد.'
+          : 'وضعیت ربات با موفقیت به‌روزرسانی شد.',
       });
       await loadCurrentMode();
     } catch (err) {
@@ -591,6 +609,94 @@ export function TelegramMiniApp({ initialMode, onExitToSite }: TelegramMiniAppPr
     }
   };
 
+  const handleAddMiniProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!childData) return;
+    setPanelBusy(true);
+    setNotice(null);
+    try {
+      await miniFetch(`/api/public/miniapp/${encodeURIComponent(childData.bot.id)}/products`, {
+        method: 'POST',
+        body: JSON.stringify(miniProductForm),
+      });
+      setMiniProductForm({
+        name_product: '',
+        category: 'عمومی',
+        price_toman: 99000,
+        volume_gb: 50,
+        duration_days: 30,
+        is_test_account: false,
+      });
+      setNotice({ type: 'ok', text: 'پلن جدید در مینی‌اپ و ربات ثبت شد!' });
+      await loadCurrentMode();
+      setChildTab('panels');
+    } catch (err) {
+      setNotice({ type: 'err', text: err instanceof Error ? err.message : 'خطا در افزودن پلن' });
+    } finally {
+      setPanelBusy(false);
+    }
+  };
+
+  const handleDeleteMiniProduct = async (productId: string) => {
+    if (!childData) return;
+    setPanelBusy(true);
+    setNotice(null);
+    try {
+      await miniFetch(`/api/public/miniapp/${encodeURIComponent(childData.bot.id)}/products/${encodeURIComponent(productId)}`, {
+        method: 'DELETE',
+      });
+      setNotice({ type: 'ok', text: 'پلن حذف شد.' });
+      await loadCurrentMode();
+      setChildTab('panels');
+    } catch (err) {
+      setNotice({ type: 'err', text: err instanceof Error ? err.message : 'خطا در حذف پلن' });
+    } finally {
+      setPanelBusy(false);
+    }
+  };
+
+  const handleSaveMiniSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!childData) return;
+    setPanelBusy(true);
+    setNotice(null);
+    try {
+      await miniFetch(`/api/public/miniapp/${encodeURIComponent(childData.bot.id)}/settings`, {
+        method: 'PATCH',
+        body: JSON.stringify(miniSettingsForm),
+      });
+      setNotice({ type: 'ok', text: 'تنظیمات ربات و آدرس سایت ذخیره شد.' });
+      await loadCurrentMode();
+      setChildTab('panels');
+    } catch (err) {
+      setNotice({ type: 'err', text: err instanceof Error ? err.message : 'خطا در ذخیره تنظیمات' });
+    } finally {
+      setPanelBusy(false);
+    }
+  };
+
+  const handleSyncMiniMenu = async () => {
+    if (!childData) return;
+    setPanelBusy(true);
+    setNotice(null);
+    try {
+      const res = await miniFetch<{ ok: boolean; error?: string }>(
+        `/api/public/miniapp/${encodeURIComponent(childData.bot.id)}/miniapp-sync`,
+        { method: 'POST' }
+      );
+      setNotice({
+        type: res.ok ? 'ok' : 'err',
+        text: res.ok
+          ? 'دکمه منوی مینی‌اپ در تلگرام روی آدرس گیت‌هاب همگام‌سازی شد!'
+          : res.error || 'خطا در همگام‌سازی دکمه تلگرام',
+      });
+    } catch (err) {
+      setNotice({ type: 'err', text: err instanceof Error ? err.message : 'خطا در همگام‌سازی دکمه تلگرام' });
+    } finally {
+      setPanelBusy(false);
+    }
+  };
+
   const openExternalUrl = (url: string) => {
     const tg = getTgWebApp();
     if (url.startsWith('https://t.me/') && tg?.openTelegramLink) {
@@ -655,6 +761,44 @@ export function TelegramMiniApp({ initialMode, onExitToSite }: TelegramMiniAppPr
 
         {loading && (
           <div className="py-16 text-center text-sm text-slate-400">در حال بارگذاری مینی‌اپ...</div>
+        )}
+
+        {!loading && !masterData && !childData && (
+          <div className="pomp-glass-card pomp-glass-card-cyan rounded-3xl p-5 space-y-3">
+            <div className="text-sm font-bold text-white">اتصال زنده مینی‌اپ به سرور بک‌اند</div>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              اگر مینی‌اپ از گیت‌هاب باز شده است، برای دریافت اطلاعات زنده ربات‌ها آدرس سرور بک‌اند فعال خود را بررسی یا دوباره تلاش کنید:
+            </p>
+            {isGitHubPagesHost() && (
+              <div className="flex gap-2">
+                <input
+                  dir="ltr"
+                  value={apiBaseInput}
+                  onChange={(e) => setApiBaseInput(e.target.value)}
+                  placeholder="https://mohammadpompnetpanel.paroond.ir"
+                  className="flex-1 px-3 py-2 rounded-xl bg-black/50 border border-cyan-500/30 text-xs font-mono text-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setApiBaseUrl(apiBaseInput);
+                    void loadCurrentMode();
+                  }}
+                  className="pomp-glass-btn pomp-glass-btn-cyan px-3.5 py-2 rounded-xl text-xs font-semibold"
+                >
+                  اتصال
+                </button>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => void loadCurrentMode()}
+              className="pomp-glass-btn pomp-glass-btn-success w-full py-2.5 rounded-xl text-xs font-semibold"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>تلاش مجدد برای بارگذاری مینی‌اپ</span>
+            </button>
+          </div>
         )}
 
         {/* ========================= MASTER MINI APP ========================= */}
@@ -971,12 +1115,10 @@ export function TelegramMiniApp({ initialMode, onExitToSite }: TelegramMiniAppPr
                           type="button"
                           disabled={busy}
                           onClick={() => void handleToggleBotInMiniApp(b.id)}
-                          className={`pomp-glass-btn py-2 px-3 rounded-xl text-xs font-semibold ${
-                            b.status === 'active' ? 'pomp-glass-btn-orange' : 'pomp-glass-btn-success'
-                          }`}
+                          className="pomp-glass-btn pomp-glass-btn-success py-2 px-3 rounded-xl text-xs font-semibold"
                         >
-                          {b.status === 'active' ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                          <span>{b.status === 'active' ? 'توقف' : 'روشن'}</span>
+                          {b.status === 'active' ? <RefreshCw className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                          <span>{b.status === 'active' ? 'رفرش ۲۴/۷' : 'روشن'}</span>
                         </button>
                         <button
                           type="button"
@@ -1353,14 +1495,35 @@ export function TelegramMiniApp({ initialMode, onExitToSite }: TelegramMiniAppPr
                       <ExternalLink className="w-3.5 h-3.5" />
                     </button>
 
-                    {childData.bot.website_url && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openExternalUrl(
+                          childData.bot.website_url ||
+                            'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother/'
+                        )
+                      }
+                      className="pomp-glass-btn pomp-glass-btn-cyan py-2.5 px-3 rounded-2xl text-xs font-semibold justify-between"
+                    >
+                      <span>🌐 ورود به سایت و پنل وب</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </button>
+
+                    {childData.customer?.telegram_id && (
                       <button
                         type="button"
-                        onClick={() => openExternalUrl(childData.bot.website_url)}
-                        className="pomp-glass-btn pomp-glass-btn-cyan py-2.5 px-3 rounded-2xl text-xs font-semibold justify-between"
+                        onClick={() =>
+                          void handleCopy(
+                            'ref_link',
+                            `https://t.me/${childData.bot.bot_username}?start=ref_${childData.customer?.telegram_id}`
+                          )
+                        }
+                        className="pomp-glass-btn pomp-glass-btn-emerald py-2.5 px-3 rounded-2xl text-xs font-semibold justify-between"
                       >
-                        <span>🌐 ورود به سایت اختصاصی</span>
-                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>
+                          {copiedKey === 'ref_link' ? '✅ لینک دعوت کپی شد!' : '👥 کپی لینک دعوت اختصاصی من'}
+                        </span>
+                        <Copy className="w-3.5 h-3.5" />
                       </button>
                     )}
 
@@ -1801,6 +1964,157 @@ export function TelegramMiniApp({ initialMode, onExitToSite }: TelegramMiniAppPr
                     ))
                   )}
                 </div>
+
+                {/* Add / Manage VPN Products directly in Mini App */}
+                <form
+                  onSubmit={(e) => void handleAddMiniProduct(e)}
+                  className="pomp-glass-card pomp-glass-card-emerald rounded-3xl p-4 space-y-3"
+                >
+                  <div className="flex items-center gap-2 text-sm font-bold text-white">
+                    <ShoppingBag className="w-4 h-4 text-emerald-400" />
+                    <span>افزودن پلن فروش مستقیم در مینی‌اپ</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      required
+                      value={miniProductForm.name_product}
+                      onChange={(e) => setMiniProductForm((p) => ({ ...p, name_product: e.target.value }))}
+                      placeholder="نام پلن (مثلاً ۵۰ گیگ یک‌ماهه)"
+                      className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/15 text-xs text-white"
+                    />
+                    <input
+                      value={miniProductForm.category}
+                      onChange={(e) => setMiniProductForm((p) => ({ ...p, category: e.target.value }))}
+                      placeholder="دسته‌بندی"
+                      className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/15 text-xs text-white"
+                    />
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <input
+                      type="number"
+                      min={0}
+                      dir="ltr"
+                      value={miniProductForm.price_toman}
+                      onChange={(e) => setMiniProductForm((p) => ({ ...p, price_toman: Number(e.target.value) || 0 }))}
+                      placeholder="قیمت (تومان)"
+                      className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/15 text-xs font-mono text-white"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      dir="ltr"
+                      value={miniProductForm.volume_gb}
+                      onChange={(e) => setMiniProductForm((p) => ({ ...p, volume_gb: Number(e.target.value) || 1 }))}
+                      placeholder="حجم (GB)"
+                      className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/15 text-xs font-mono text-white"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      dir="ltr"
+                      value={miniProductForm.duration_days}
+                      onChange={(e) => setMiniProductForm((p) => ({ ...p, duration_days: Number(e.target.value) || 1 }))}
+                      placeholder="مدت (روز)"
+                      className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/15 text-xs font-mono text-white"
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={miniProductForm.is_test_account}
+                      onChange={(e) => setMiniProductForm((p) => ({ ...p, is_test_account: e.target.checked }))}
+                    />
+                    <span>اکانت تست رایگان</span>
+                  </label>
+                  <button
+                    disabled={panelBusy}
+                    type="submit"
+                    className="pomp-glass-btn pomp-glass-btn-success w-full py-2.5 rounded-xl text-xs font-semibold"
+                  >
+                    ➕ ثبت پلن جدید
+                  </button>
+                  {childData.products.length > 0 && (
+                    <div className="pt-2 border-t border-white/10 space-y-1.5">
+                      {childData.products.map((pr) => (
+                        <div key={pr.id} className="flex items-center justify-between gap-2 text-xs bg-black/35 px-3 py-2 rounded-xl">
+                          <span className="truncate text-slate-200">{pr.name_product}</span>
+                          <button
+                            type="button"
+                            disabled={panelBusy}
+                            onClick={() => void handleDeleteMiniProduct(pr.id)}
+                            className="text-rose-400 hover:text-rose-300 text-[11px]"
+                          >
+                            حذف
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </form>
+
+                {/* Real Bot Settings & Telegram Menu Sync inside Mini App */}
+                <form
+                  onSubmit={(e) => void handleSaveMiniSettings(e)}
+                  className="pomp-glass-card pomp-glass-card-cyan rounded-3xl p-4 space-y-2.5"
+                >
+                  <div className="text-sm font-bold text-white">⚙️ تنظیمات سریع ربات و دکمه سایت</div>
+                  <input
+                    dir="ltr"
+                    type="url"
+                    value={miniSettingsForm.website_url}
+                    onChange={(e) => setMiniSettingsForm((p) => ({ ...p, website_url: e.target.value }))}
+                    placeholder="https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother/"
+                    className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/15 text-xs font-mono text-white"
+                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      dir="ltr"
+                      value={miniSettingsForm.forced_channel}
+                      onChange={(e) => setMiniSettingsForm((p) => ({ ...p, forced_channel: e.target.value }))}
+                      placeholder="کانال عضویت اجباری (@channel)"
+                      className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/15 text-xs font-mono text-white"
+                    />
+                    <input
+                      dir="ltr"
+                      value={miniSettingsForm.support_username}
+                      onChange={(e) => setMiniSettingsForm((p) => ({ ...p, support_username: e.target.value }))}
+                      placeholder="آیدی پشتیبانی (@support)"
+                      className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/15 text-xs font-mono text-white"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      dir="ltr"
+                      value={miniSettingsForm.card_number}
+                      onChange={(e) => setMiniSettingsForm((p) => ({ ...p, card_number: e.target.value }))}
+                      placeholder="شماره کارت"
+                      className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/15 text-xs font-mono text-white"
+                    />
+                    <input
+                      value={miniSettingsForm.card_owner}
+                      onChange={(e) => setMiniSettingsForm((p) => ({ ...p, card_owner: e.target.value }))}
+                      placeholder="نام صاحب کارت"
+                      className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/15 text-xs text-white"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      disabled={panelBusy}
+                      type="submit"
+                      className="pomp-glass-btn pomp-glass-btn-cyan flex-1 py-2 rounded-xl text-xs font-semibold"
+                    >
+                      ذخیره تنظیمات
+                    </button>
+                    <button
+                      type="button"
+                      disabled={panelBusy}
+                      onClick={() => void handleSyncMiniMenu()}
+                      className="pomp-glass-btn pomp-glass-btn-purple flex-1 py-2 rounded-xl text-xs font-semibold"
+                    >
+                      همگام‌سازی دکمه مینی‌اپ در تلگرام
+                    </button>
+                  </div>
+                </form>
               </div>
             )}
 

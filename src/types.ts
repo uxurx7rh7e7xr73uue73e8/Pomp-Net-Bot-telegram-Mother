@@ -997,7 +997,7 @@ export const BOT_MODE_PRESETS: Array<{
   {
     id: 'site_button_only',
     title: 'ربات درگاه وب‌سایت (فقط دکمه ورود به سایت)',
-    desc: 'نمایش فقط دکمه شیشه‌ای رنگی ورود مستقیم به سایت (mohammadpompnetpanel.paroond.ir یا سایت اختصاصی شما)',
+    desc: 'نمایش فقط دکمه شیشه‌ای رنگی ورود مستقیم به سایت (https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother/ یا سایت اختصاصی شما)',
     badge: 'فقط دکمه سایت',
     preset: {
       vpn_enabled: false,

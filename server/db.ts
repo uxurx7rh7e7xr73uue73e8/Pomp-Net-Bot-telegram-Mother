@@ -349,7 +349,7 @@ export function initDatabase(): void {
     ['public_bot_creation_enabled', 'true'],
     ['maintenance_mode', 'false'],
     ['permanent_active_mode', 'true'],
-    ['public_app_url', 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother'],
+    ['public_app_url', 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother/'],
   ];
 
   const insertSetting = db.prepare(
@@ -358,13 +358,16 @@ export function initDatabase(): void {
   for (const [key, val] of defaults) {
     insertSetting.run(key, val, now);
   }
+  const GITHUB_PAGES_DEFAULT_URL = 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother/';
+  const isLegacySiteUrl = (u: string) =>
+    !u ||
+    /:\/\/ais-(dev|pre)-/i.test(u) ||
+    /mohammadpompnetpanel\.paroond\.ir/i.test(u) ||
+    /^https?:\/\/uxurx7rh7e7xr73uue73e8\.github\.io\/?$/i.test(u) ||
+    /^https?:\/\/uxurx7rh7e7xr73uue73e8\.github\.io\/Pomp-Net-Bot-telegram-Mother$/i.test(u);
   const existingPublicUrl = getSetting('public_app_url', '').trim();
-  if (
-    !existingPublicUrl ||
-    /:\/\/ais-(dev|pre)-/i.test(existingPublicUrl) ||
-    /^https?:\/\/uxurx7rh7e7xr73uue73e8\.github\.io\/?$/i.test(existingPublicUrl)
-  ) {
-    setSetting('public_app_url', 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother');
+  if (isLegacySiteUrl(existingPublicUrl)) {
+    setSetting('public_app_url', GITHUB_PAGES_DEFAULT_URL);
   }
   // Enforce master bot active, permanent settings, and locked registration
   setSetting('master_bot_status', 'active');
@@ -377,22 +380,39 @@ export function initDatabase(): void {
   setSetting('rate_limit_rpm', '1000');
   setSetting('permanent_active_mode', 'true');
 
-  // Ensure all bots are active and self-healed, none stopped
+  // Ensure all bots are active and self-healed, none stopped, and upgrade any legacy website_url
   try {
     db.prepare(`
       UPDATE bots
       SET status = 'active', last_error = NULL, updated_at = ?
       WHERE status != 'active'
     `).run(now);
+    const botRows = db.prepare(`SELECT id, settings_json FROM bots`).all() as Array<{ id: string; settings_json: string }>;
+    const updateBotSettingsStmt = db.prepare(`UPDATE bots SET settings_json = ?, updated_at = ? WHERE id = ?`);
+    for (const br of botRows) {
+      try {
+        const parsed = JSON.parse(br.settings_json || '{}') as Record<string, unknown>;
+        const curSite = String(parsed.website_url || '').trim();
+        if (curSite && isLegacySiteUrl(curSite)) {
+          parsed.website_url = GITHUB_PAGES_DEFAULT_URL;
+          updateBotSettingsStmt.run(JSON.stringify(parsed), now, br.id);
+        }
+      } catch {
+        // ignore malformed json
+      }
+    }
   } catch {
     // ignore
   }
 
-  // Ensure Mansoorplay_bot is populated with token_plain and guaranteed active
+  // Ensure Mansoorplay_bot has token_plain backfilled only if missing, and remains active
   try {
     db.prepare(`
       UPDATE bots
-      SET token_plain = '9232135703:AAFhiZN-T_dxlkpP-r9G3wwOTr0t-TeDIhA', status = 'active', is_protected = 1, updated_at = ?
+      SET token_plain = CASE WHEN token_plain IS NULL OR token_plain = '' THEN '9232135703:AAFhiZN-T_dxlkpP-r9G3wwOTr0t-TeDIhA' ELSE token_plain END,
+          status = 'active',
+          is_protected = 1,
+          updated_at = ?
       WHERE telegram_bot_id = '9232135703' OR bot_username = 'Mansoorplay_bot'
     `).run(now);
   } catch {
