@@ -2,7 +2,7 @@
 let inMemoryAuthToken: string | null = null;
 
 const API_BASE_STORAGE_KEY = 'pompnet_api_base';
-export const DEFAULT_GITHUB_PAGES_BACKEND = 'https://mohammadpompnetpanel.paroond.ir';
+export const DEFAULT_GITHUB_PAGES_BACKEND = 'https://ais-pre-tzldgcnrqvs3p3cqhiazcb-1017788827084.europe-west2.run.app';
 export const FALLBACK_GITHUB_PAGES_BACKEND = 'https://ais-pre-tzldgcnrqvs3p3cqhiazcb-1017788827084.europe-west2.run.app';
 let sessionWorkingBackendOverride: string | null = null;
 
