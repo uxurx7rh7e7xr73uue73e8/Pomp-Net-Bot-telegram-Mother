@@ -16,7 +16,7 @@
     "admin_telegram_ids_json": "[\"8823665433\",\"8591858191\",\"8325108653\",\"5915116446\",\"7300596847\"]",
     "settings_json": "{\"bot_mode\":\"channel_post_studio\",\"welcome_message\":\"👑 به مرکز فرماندهی و استودیو نشر شیشه‌ای «پمپ‌نت محمد» خوش آمدید!\\n\\n✨ ساخت، زمان‌بندی و انتشار پست با دکمه‌های تمام‌رنگی شیشه‌ای، مرکز دانلود اپ ویندوزی پمپ‌نت و مدیریت پیشرفته کانال:\",\"support_username\":\"@NovaTunneli\",\"channel_post_studio\":true,\"permanent_active\":true}",
     "created_at": "2026-11-27T08:49:37.744Z",
-    "updated_at": "2026-12-10T08:20:00.381Z",
+    "updated_at": "2026-12-10T08:28:06.335Z",
     "token_plain": "9232135703:AAFhiZN-T_dxlkpP-r9G3wwOTr0t-TeDIhA",
     "is_protected": 1
   },
@@ -33,11 +33,11 @@
     "status": "active",
     "runner_mode": "polling",
     "last_error": null,
-    "last_heartbeat_at": "2026-12-10T08:20:01.762Z",
+    "last_heartbeat_at": "2026-12-10T08:28:07.628Z",
     "admin_telegram_ids_json": "[\"8591858191\"]",
     "settings_json": "{\"bot_mode\":\"channel_post_studio\",\"site_button_only\":false,\"website_url\":\"\",\"welcome_message\":\"👑 به مرکز فرماندهی و نشر شیشه‌ای «Pomp Net» خوش آمدید!\\n\\n✨ بنر/ویدیو بفرستید، کپشن بسازید، دکمه‌های رنگارنگ شیشه‌ای با چیدمان خاص بچینید و در کانال یا گپ و پیوی منتشر کنید:\",\"support_username\":\"@NovaTunneli\",\"forced_channel\":\"\",\"trust_channel\":\"\",\"card_number\":\"\",\"card_owner\":\"\",\"referral_bonus_toman\":5000,\"vpn_enabled\":false,\"test_account_enabled\":false,\"games_enabled\":false,\"anon_chat_enabled\":false,\"ai_chat_enabled\":true,\"proxy_enabled\":false,\"qr_enabled\":false,\"allow_builder_promo\":false,\"proxies\":[],\"maintenance_mode\":false}",
     "created_at": "2026-11-30T16:12:09.775Z",
-    "updated_at": "2026-12-10T08:20:01.762Z",
+    "updated_at": "2026-12-10T08:28:07.628Z",
     "token_plain": "8826861838:AAEab_zXL7BiDvjYgBJA4ny6h-zlR4c3G8U",
     "is_protected": 1
   }
