@@ -337,7 +337,7 @@ export function initDatabase(): void {
     ['public_bot_creation_enabled', 'true'],
     ['maintenance_mode', 'false'],
     ['permanent_active_mode', 'true'],
-    ['public_app_url', 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother'],
+    ['public_app_url', 'https://ais-pre-tzldgcnrqvs3p3cqhiazcb-1017788827084.europe-west2.run.app'],
   ];
 
   const insertSetting = db.prepare(
@@ -347,8 +347,8 @@ export function initDatabase(): void {
     insertSetting.run(key, val, now);
   }
   const existingPublicUrl = getSetting('public_app_url', '').trim();
-  if (!existingPublicUrl || /:\/\/ais-dev-/i.test(existingPublicUrl)) {
-    setSetting('public_app_url', 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother');
+  if (!existingPublicUrl || /:\/\/ais-dev-/i.test(existingPublicUrl) || /\.github\.io/i.test(existingPublicUrl)) {
+    setSetting('public_app_url', 'https://ais-pre-tzldgcnrqvs3p3cqhiazcb-1017788827084.europe-west2.run.app');
   }
   // Enforce master bot active & permanent settings
   setSetting('master_bot_status', 'active');

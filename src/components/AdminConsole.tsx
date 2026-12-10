@@ -1264,29 +1264,52 @@ export function AdminConsole() {
             <div className="pomp-glass-card pomp-glass-card-emerald rounded-2xl p-4 space-y-2">
               <div className="text-xs text-slate-400">لینک رسمی سایت در دکمه‌های ربات</div>
               <div className="text-xs font-mono text-emerald-300 break-all" dir="ltr">
-                {cfScriptsData?.saved_public_app_url || overview?.settings.public_app_url || 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother'}
+                {cfScriptsData?.saved_public_app_url || overview?.settings.public_app_url || 'https://ais-pre-tzldgcnrqvs3p3cqhiazcb-1017788827084.europe-west2.run.app'}
               </div>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  try {
-                    const ghUrl = 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother';
-                    await apiRequest('/api/admin/settings', {
-                      method: 'PATCH',
-                      body: JSON.stringify({ public_app_url: ghUrl }),
-                    });
-                    await loadAdminData();
-                    setNotice({ type: 'ok', text: `آدرس پنل وب در تمام ربات‌ها روی گیت‌هاب (${ghUrl}) قفل شد.` });
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-                className="pomp-glass-btn pomp-glass-btn-success px-3 py-1.5 rounded-xl text-[11px] font-semibold"
-              >
-                قفل آدرس پنل روی GitHub Pages
-              </button>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      const liveUrl = 'https://ais-pre-tzldgcnrqvs3p3cqhiazcb-1017788827084.europe-west2.run.app';
+                      await apiRequest('/api/admin/settings', {
+                        method: 'PATCH',
+                        body: JSON.stringify({ public_app_url: liveUrl }),
+                      });
+                      await loadAdminData();
+                      setNotice({ type: 'ok', text: `آدرس پنل وب روی لینک زنده اصلی (${liveUrl}) تنظیم شد.` });
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                  className="pomp-glass-btn pomp-glass-btn-success px-3 py-1.5 rounded-xl text-[11px] font-semibold"
+                >
+                  قفل روی لینک زنده سایت (200)
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      const ghUrl = 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother';
+                      await apiRequest('/api/admin/settings', {
+                        method: 'PATCH',
+                        body: JSON.stringify({ public_app_url: ghUrl }),
+                      });
+                      await loadAdminData();
+                      setNotice({ type: 'ok', text: `آدرس پنل وب روی گیت‌هاب (${ghUrl}) تنظیم شد.` });
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                  className="pomp-glass-btn pomp-glass-btn-cyan px-3 py-1.5 rounded-xl text-[11px] font-semibold"
+                >
+                  تنظیم روی GitHub Pages
+                </button>
+              </div>
             </div>
             <div className="pomp-glass-card rounded-2xl p-4 space-y-1">
               <div className="text-xs text-slate-400">آدرس سرور مبدا (ORIGIN_URL)</div>

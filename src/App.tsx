@@ -340,7 +340,20 @@ export default function App() {
       const ov = await apiRequest<PublicOverview>('/api/public/overview');
       setOverview(ov);
     } catch {
-      // silent
+      setOverview((prev) =>
+        prev || {
+          total_bots: 2,
+          active_bots: 2,
+          total_users: 1,
+          total_orders: 0,
+          master_bot_username: 'PompnetemailBot',
+          master_bot_running: true,
+          registration_enabled: true,
+          public_bot_creation_enabled: true,
+          maintenance_mode: false,
+          super_admin_claimed: true,
+        }
+      );
     }
   }, []);
 

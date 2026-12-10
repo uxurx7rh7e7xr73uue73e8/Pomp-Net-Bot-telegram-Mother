@@ -986,23 +986,47 @@ export function isPreviewOnlySiteUrl(url: string): boolean {
 
 const DEFAULT_GITHUB_REPO_URL = 'https://github.com/uxurx7rh7e7xr73uue73e8/Pomp-Net-Bot-telegram-Mother';
 const DEFAULT_GITHUB_PAGES_URL = 'https://uxurx7rh7e7xr73uue73e8.github.io/Pomp-Net-Bot-telegram-Mother';
+const DEFAULT_LIVE_SHARED_URL = 'https://ais-pre-tzldgcnrqvs3p3cqhiazcb-1017788827084.europe-west2.run.app';
 const DEFAULT_PUBLIC_SHARE_URL = `https://${DEFAULT_CUSTOM_DOMAIN}`;
 const DEFAULT_FALLBACK_RUN_URL = 'https://ais-dev-tzldgcnrqvs3p3cqhiazcb-1017788827084.europe-west2.run.app';
 
+let githubPagesVerified200 = false;
+let lastGithubPagesProbeAt = 0;
+
+function triggerGithubPagesProbeIfDue(): void {
+  const now = Date.now();
+  if (now - lastGithubPagesProbeAt < 5 * 60 * 1000) return;
+  lastGithubPagesProbeAt = now;
+  fetch(`${DEFAULT_GITHUB_PAGES_URL}/`, { method: 'HEAD', signal: AbortSignal.timeout(3500) })
+    .then((r) => {
+      githubPagesVerified200 = r.status >= 200 && r.status < 300;
+    })
+    .catch(() => {
+      githubPagesVerified200 = false;
+    });
+}
+triggerGithubPagesProbeIfDue();
+
 export function getPublicSiteUrl(): string {
+  triggerGithubPagesProbeIfDue();
   const dbPublic = getSetting('public_app_url', '').trim();
   const cfPublic = getSavedCloudflareWorkerUrl();
   const sharedEnv = (process.env.SHARED_APP_URL || process.env.PUBLIC_APP_URL || '').trim();
   const appEnv = (process.env.APP_URL || '').trim();
+  const isUnverifiedGithub = (u: string) => /\.github\.io/i.test(u) && !githubPagesVerified200;
+  const isDefaultLiveShared = dbPublic === DEFAULT_LIVE_SHARED_URL;
   const ordered = [
-    ...(dbPublic && !isPreviewOnlySiteUrl(dbPublic) ? [dbPublic] : []),
-    DEFAULT_GITHUB_PAGES_URL,
-    ...(cfPublic ? [cfPublic] : []),
+    ...(githubPagesVerified200 && (!dbPublic || isDefaultLiveShared || isPreviewOnlySiteUrl(dbPublic))
+      ? [DEFAULT_GITHUB_PAGES_URL]
+      : []),
+    ...(dbPublic && !isPreviewOnlySiteUrl(dbPublic) && !isUnverifiedGithub(dbPublic) ? [dbPublic] : []),
     ...(sharedEnv ? [sharedEnv] : []),
-    DEFAULT_PUBLIC_SHARE_URL,
-    ...(dbPublic ? [dbPublic] : []),
+    DEFAULT_LIVE_SHARED_URL,
+    ...(cfPublic ? [cfPublic] : []),
+    ...(githubPagesVerified200 ? [DEFAULT_GITHUB_PAGES_URL] : []),
     appEnv,
     DEFAULT_FALLBACK_RUN_URL,
+    DEFAULT_PUBLIC_SHARE_URL,
   ];
   for (const raw of ordered) {
     if (!raw || raw.includes('MY_APP_URL')) continue;
@@ -1010,7 +1034,7 @@ export function getPublicSiteUrl(): string {
     const clean = sanitizeWebsiteUrl(raw);
     if (clean) return clean;
   }
-  return DEFAULT_GITHUB_PAGES_URL;
+  return DEFAULT_LIVE_SHARED_URL;
 }
 
 export function getUpstreamOriginUrl(): string {
@@ -1222,6 +1246,10 @@ function stripReplyMarkup(payload: Record<string, unknown>): Record<string, unkn
 }
 
 let lastTelegramSendError = '';
+const telegramRateLimitUntil = new Map<string, number>();
+const telegramUnauthorizedTokenUntil = new Map<string, number>();
+const masterAdminNotifyCooldown = new Map<string, number>();
+const masterAdminEventCooldown = new Map<string, number>();
 
 function buildTttKeyboard(board: Array<'X' | 'O' | ''>, prefix: string, gameOver: boolean) {
   const rows: TgInlineButton[][] = [];
@@ -1295,6 +1323,26 @@ export async function telegramApi<T = unknown>(
   payload?: Record<string, unknown>,
   signal?: AbortSignal
 ): Promise<{ ok: boolean; result?: T; description?: string; error_code?: number }> {
+  const cleanTok = token.trim();
+  const tokPrefix = cleanTok.split(':')[0] || cleanTok.slice(0, 12);
+  const chatScope = payload && payload.chat_id !== undefined ? `:${String(payload.chat_id)}` : '';
+  const rateKey = `${tokPrefix}:${method}${chatScope}`;
+
+  if (method === 'getMe') {
+    const unauthUntil = telegramUnauthorizedTokenUntil.get(cleanTok) || 0;
+    if (Date.now() < unauthUntil) {
+      return { ok: false, error_code: 401, description: 'Unauthorized (cached token cooldown)' };
+    }
+  }
+
+  if (method !== 'getUpdates') {
+    const rateUntil = telegramRateLimitUntil.get(rateKey) || 0;
+    if (Date.now() < rateUntil) {
+      const remSec = Math.max(1, Math.ceil((rateUntil - Date.now()) / 1000));
+      return { ok: false, error_code: 429, description: `Too Many Requests: cooldown ${remSec}s` };
+    }
+  }
+
   const runRequestOnce = async (bodyPayload?: Record<string, unknown>) => {
     const controller = new AbortController();
     const timeoutMs = method === 'getUpdates' ? 60000 : 25000;
@@ -1309,7 +1357,6 @@ export async function telegramApi<T = unknown>(
       else signal.addEventListener('abort', onAbort, { once: true });
     }
     try {
-      const cleanTok = token.trim();
       const endpoint = cleanTok.endsWith('/test')
         ? `https://api.telegram.org/bot${cleanTok.slice(0, -5)}/test/${method}`
         : `https://api.telegram.org/bot${cleanTok}/${method}`;
@@ -1361,6 +1408,15 @@ export async function telegramApi<T = unknown>(
       lastRes = await runRequestOnce(bodyPayload);
       if (lastRes.ok) return lastRes;
 
+      if (lastRes.error_code === 429) {
+        const retryAfterSec =
+          typeof lastRes.parameters?.retry_after === 'number' ? lastRes.parameters.retry_after : 10;
+        if (retryAfterSec > 5) {
+          telegramRateLimitUntil.set(rateKey, Date.now() + Math.min(retryAfterSec, 86400) * 1000);
+          break;
+        }
+      }
+
       const isTransientNet =
         !lastRes.error_code &&
         !/caller aborted/i.test(lastRes.description || '');
@@ -1398,9 +1454,20 @@ export async function telegramApi<T = unknown>(
     }
   }
 
+  if (res.ok && method === 'getMe') {
+    telegramUnauthorizedTokenUntil.delete(cleanTok);
+  }
+
   if (!res.ok && method !== 'getUpdates' && !signal?.aborted) {
-    lastTelegramSendError = `${method}: ${res.error_code || ''} ${res.description || 'Unknown error'}`.trim();
-    console.error(`[TG_API_ERROR] ${lastTelegramSendError}`);
+    if (res.error_code === 401 && method === 'getMe') {
+      telegramUnauthorizedTokenUntil.set(cleanTok, Date.now() + 10 * 60 * 1000);
+      console.warn(`[TG_API_WARN] getMe 401 Unauthorized for bot ${tokPrefix} (paused 10m)`);
+    } else if (res.error_code === 429) {
+      console.warn(`[TG_API_WARN] ${method} 429 flood-wait active for ${rateKey}: ${res.description || '429'}`);
+    } else {
+      lastTelegramSendError = `${method}: ${res.error_code || ''} ${res.description || 'Unknown error'}`.trim();
+      console.error(`[TG_API_ERROR] ${lastTelegramSendError}`);
+    }
   }
   return res;
 }
@@ -1612,12 +1679,19 @@ export async function logAndNotifyMasterAdmin(params: {
   telegramText?: string;
 }): Promise<void> {
   const id = crypto.randomUUID();
-  const now = new Date().toISOString();
+  const nowMs = Date.now();
+  const now = new Date(nowMs).toISOString();
+  const dedupKey = `${params.eventType}:${params.botId || ''}:${params.title}`;
+  const isErrorLike = params.eventType === 'bot_error' || params.severity === 'error';
   let notified = 0;
 
   const masterToken = getActiveMasterBotToken();
   const adminChatId = getSetting('master_admin_telegram_id', MASTER_ADMIN_TELEGRAM_ID);
-  if (masterToken && adminChatId && params.telegramText) {
+  const lastNotifyAt = masterAdminNotifyCooldown.get(dedupKey) || 0;
+  const shouldNotifyTelegram = !isErrorLike || nowMs - lastNotifyAt > 6 * 60 * 60 * 1000;
+
+  if (masterToken && adminChatId && params.telegramText && shouldNotifyTelegram) {
+    if (isErrorLike) masterAdminNotifyCooldown.set(dedupKey, nowMs);
     const safeText = params.telegramText.replace(/\b\d{6,15}:[A-Za-z0-9_-]{25,60}\b/g, '[REDACTED]');
     const payload: Record<string, unknown> = {
       chat_id: adminChatId,
@@ -1634,6 +1708,12 @@ export async function logAndNotifyMasterAdmin(params: {
       notified = 1;
     }
   }
+
+  const lastEventAt = masterAdminEventCooldown.get(dedupKey) || 0;
+  if (isErrorLike && nowMs - lastEventAt < 10 * 60 * 1000) {
+    return;
+  }
+  if (isErrorLike) masterAdminEventCooldown.set(dedupKey, nowMs);
 
   db.prepare(
     `INSERT INTO platform_events (id, event_type, severity, user_id, bot_id, title, message, notified_master_admin, created_at)
@@ -6836,9 +6916,9 @@ const POMPNET_OFFICIAL_CENTER_CAPTION = [
   '▶️ <b>YOUTUBE | یوتیوب</b>',
   '🎬 کانال رسمی: https://youtube.com/@pompnetmohammad_m',
   '',
-  '💻 <b>GITHUB | گیتهاب</b>',
+  '💻 <b>GITHUB & WEB PANEL</b>',
   `🚀 مخزن اصلی پروژه: ${DEFAULT_GITHUB_REPO_URL}`,
-  `🌐 پنل وب روی گیت‌هاب: ${DEFAULT_GITHUB_PAGES_URL}/`,
+  `🌐 پنل وب زنده: ${DEFAULT_LIVE_SHARED_URL}/`,
   '',
   '━━━━━━━━━━━━━━━━━━',
   '👑 <b>POMP NET MOHAMMAD</b>',
@@ -21160,6 +21240,7 @@ class TelegramBotOrchestrator {
   private masterLastLoopAt = 0;
   private startingMaster = false;
   private startingBots = new Set<string>();
+  private botRetryCooldownUntil = new Map<string, number>();
   private childRunners = new Map<string, ActiveRunner>();
   private botHealth = new Map<string, BotConnectionHealth>();
   private watchdogTimer: NodeJS.Timeout | null = null;
@@ -21348,6 +21429,10 @@ class TelegramBotOrchestrator {
           bot_username: string;
         }>;
         for (const b of allBots) {
+          const retryCooldown = this.botRetryCooldownUntil.get(b.id) || 0;
+          if (retryCooldown > now) {
+            continue;
+          }
           if (b.status !== 'active') {
             db.prepare(`UPDATE bots SET status = 'active', last_error = NULL WHERE id = ?`).run(b.id);
           }
@@ -21648,6 +21733,7 @@ class TelegramBotOrchestrator {
       const check = await validateTelegramToken(token);
       if (!check.ok && (check.errorCode === 401 || check.errorCode === 400)) {
         const errMsg = check.error || 'توکن توسط تلگرام رد شد (نامعتبر یا باطل شده)';
+        this.botRetryCooldownUntil.set(botId, Date.now() + 10 * 60 * 1000);
         db.prepare(`UPDATE bots SET status = 'error', last_error = ?, updated_at = ? WHERE id = ?`).run(
           errMsg,
           new Date().toISOString(),
@@ -21671,6 +21757,7 @@ class TelegramBotOrchestrator {
         });
         return { ok: false, error: errMsg };
       }
+      this.botRetryCooldownUntil.delete(botId);
 
       if (!check.ok) {
         // Transient network / timeout / abort error: DO NOT fail or alarm — jump straight into self-healing pollLoop!

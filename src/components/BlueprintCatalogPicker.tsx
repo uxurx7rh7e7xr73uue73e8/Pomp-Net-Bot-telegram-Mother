@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Layers, Search, Sparkles, X } from 'lucide-react';
+import { getOrderedBlueprintCategories, search1000Blueprints } from '../../shared/botCatalog1000';
 import { apiRequest } from '../api';
 
 export interface CatalogBlueprintCategory {
@@ -67,18 +68,34 @@ export function BlueprintCatalogPicker({
   const fetchCatalog = useCallback(
     async (qText: string, catId: string, pageIndex: number, limitSize: number) => {
       setLoading(true);
+      const effectiveCat = catId === '__all_expanded__' ? 'all' : catId;
+      const offsetVal = limitSize === 1000 ? 0 : pageIndex * limitSize;
       try {
-        const effectiveCat = catId === '__all_expanded__' ? 'all' : catId;
         const params = new URLSearchParams({
           q: qText.trim(),
           category: effectiveCat,
           limit: String(limitSize),
-          offset: String(limitSize === 1000 ? 0 : pageIndex * limitSize),
+          offset: String(offsetVal),
         });
         const res = await apiRequest<BlueprintsApiResponse>(`/api/blueprints?${params.toString()}`);
         setData(res);
       } catch {
-        // silent fallback
+        const { total, items } = search1000Blueprints(qText.trim(), effectiveCat, limitSize, offsetVal);
+        const categories = getOrderedBlueprintCategories().map((c) => ({
+          id: c.id,
+          title: c.title,
+          badge: c.badge,
+          icon: c.icon,
+          count: c.niches.length,
+        }));
+        setData({
+          total_catalog: 1000,
+          total_matched: total,
+          offset: offsetVal,
+          limit: limitSize,
+          categories,
+          items,
+        });
       } finally {
         setLoading(false);
       }
