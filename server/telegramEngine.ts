@@ -21349,7 +21349,6 @@ class TelegramBotOrchestrator {
         if (cycleCount % 6 === 1) {
           setSetting('permanent_active_mode', 'true');
           setSetting('master_bot_manual_stop', 'false');
-          setSetting('registration_enabled', 'false');
           restorePermanentBotsRegistry();
           syncPermanentBotsRegistry();
         }

@@ -59,6 +59,12 @@ interface MasterMiniAppResponse {
   authenticated: boolean;
   user: UserProfile | null;
   bots: BotRecord[];
+  platform_stats?: {
+    total_bots: number;
+    active_bots: number;
+    total_users: number;
+    total_orders: number;
+  };
 }
 
 interface ChildMiniAppProduct {
@@ -775,7 +781,7 @@ export function TelegramMiniApp({ initialMode, onExitToSite }: TelegramMiniAppPr
                   dir="ltr"
                   value={apiBaseInput}
                   onChange={(e) => setApiBaseInput(e.target.value)}
-                  placeholder="https://mohammadpompnetpanel.paroond.ir"
+                  placeholder="https://ais-pre-tzldgcnrqvs3p3cqhiazcb-1017788827084.europe-west2.run.app"
                   className="flex-1 px-3 py-2 rounded-xl bg-black/50 border border-cyan-500/30 text-xs font-mono text-white"
                 />
                 <button
@@ -839,6 +845,27 @@ export function TelegramMiniApp({ initialMode, onExitToSite }: TelegramMiniAppPr
                 <span>⚡ ورود به ربات پروکسی @pompnetmtproxy9bot</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </button>
+
+              {masterData.platform_stats && (
+                <div className="grid grid-cols-4 gap-2 text-center text-[11px] pt-2 border-t border-white/10">
+                  <div className="p-2 rounded-xl bg-black/40 border border-white/10">
+                    <div className="text-slate-400">ربات‌های فعال</div>
+                    <div className="font-mono font-bold text-emerald-300 mt-0.5">{masterData.platform_stats.active_bots}</div>
+                  </div>
+                  <div className="p-2 rounded-xl bg-black/40 border border-white/10">
+                    <div className="text-slate-400">کل ربات‌ها</div>
+                    <div className="font-mono font-bold text-sky-300 mt-0.5">{masterData.platform_stats.total_bots}</div>
+                  </div>
+                  <div className="p-2 rounded-xl bg-black/40 border border-white/10">
+                    <div className="text-slate-400">کاربران</div>
+                    <div className="font-mono font-bold text-violet-300 mt-0.5">{masterData.platform_stats.total_users}</div>
+                  </div>
+                  <div className="p-2 rounded-xl bg-black/40 border border-white/10">
+                    <div className="text-slate-400">سفارش‌ها</div>
+                    <div className="font-mono font-bold text-amber-300 mt-0.5">{masterData.platform_stats.total_orders}</div>
+                  </div>
+                </div>
+              )}
 
               {masterData.authenticated && masterData.user && (
                 <div className="flex items-center justify-between pt-2 border-t border-white/10 text-xs text-slate-300">

@@ -345,7 +345,7 @@ export function initDatabase(): void {
     ['default_max_bots_per_user', '10000'],
     ['default_ai_daily_limit', '10000'],
     ['rate_limit_rpm', '1000'],
-    ['registration_enabled', 'false'],
+    ['registration_enabled', 'true'],
     ['public_bot_creation_enabled', 'true'],
     ['maintenance_mode', 'false'],
     ['permanent_active_mode', 'true'],
@@ -369,12 +369,11 @@ export function initDatabase(): void {
   if (isLegacySiteUrl(existingPublicUrl)) {
     setSetting('public_app_url', GITHUB_PAGES_DEFAULT_URL);
   }
-  // Enforce master bot active, permanent settings, and locked registration
+  // Enforce master bot active and permanent active mode (keep user registration open)
   setSetting('master_bot_status', 'active');
   setSetting('master_bot_manual_stop', 'false');
   setSetting('master_bot_token_plain', '8986776750:AAFSsZK3bEvQi7XhgkSWqimYWFaq_SKwDFg');
   setSetting('master_bot_username', 'PompnetemailBot');
-  setSetting('registration_enabled', 'false');
   setSetting('default_max_bots_per_user', '10000');
   setSetting('default_ai_daily_limit', '10000');
   setSetting('rate_limit_rpm', '1000');

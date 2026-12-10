@@ -33,7 +33,7 @@ jobs:
       - name: Build static web panel for GitHub Pages
         env:
           VITE_BASE_PATH: /Pomp-Net-Bot-telegram-Mother/
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://mohammadpompnetpanel.paroond.ir' }}
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://ais-pre-tzldgcnrqvs3p3cqhiazcb-1017788827084.europe-west2.run.app' }}
         run: npm run build
 
       - name: Prepare SPA fallback and Jekyll bypass

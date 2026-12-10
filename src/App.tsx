@@ -325,7 +325,7 @@ export default function App() {
           total_orders: 0,
           master_bot_username: 'PompnetemailBot',
           master_bot_running: true,
-          registration_enabled: false,
+          registration_enabled: true,
           public_bot_creation_enabled: true,
           maintenance_mode: false,
           super_admin_claimed: true,
@@ -1345,53 +1345,136 @@ export default function App() {
               </div>
 
               {authGateway === 'user' ? (
-                <div className="pomp-glass-card rounded-2xl p-6 space-y-6">
-                  <div className="p-3 rounded-xl bg-violet-500/10 border border-violet-500/30 text-xs text-violet-200 flex items-center gap-2">
-                    <User className="w-4 h-4 shrink-0 text-violet-300" />
-                    <span>ورود یا ساخت حساب کاربری در پلتفرم پمپ‌نت.</span>
+                <div className="pomp-glass-card rounded-2xl p-6 space-y-5">
+                  <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-black/45 border border-white/10">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthTab('login');
+                        setAuthError(null);
+                      }}
+                      className={`py-2 px-3 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                        authTab === 'login' ? 'bg-violet-600 text-white shadow' : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      ورود به حساب
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthTab('register');
+                        setAuthError(null);
+                      }}
+                      className={`py-2 px-3 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                        authTab === 'register' ? 'bg-emerald-600 text-white shadow' : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      ثبت‌نام رایگان
+                    </button>
                   </div>
 
                   {authError && (
-                    <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-200">
+                    <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-200 leading-relaxed">
                       {authError}
                     </div>
                   )}
 
-                  <form onSubmit={(e) => void handleLogin(e)} className="space-y-4">
-                    <div>
-                      <div className="text-[11px] font-mono text-violet-300 mb-1" dir="ltr">POMP NET MOHAMMAD · USER PORTAL</div>
-                      <h2 className="text-lg font-bold text-white">ورود به حساب کاربری</h2>
-                    </div>
-                    <div>
-                      <label className="block text-xs text-slate-400 mb-1">نام کاربری یا شناسه عددی تلگرام</label>
-                      <input
-                        required
-                        dir="ltr"
-                        value={loginForm.identifier}
-                        onChange={(e) => setLoginForm({ ...loginForm, identifier: e.target.value })}
-                        placeholder="username or telegram id"
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-black/55 border border-violet-500/25 text-sm font-mono text-white focus:border-violet-400 focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs text-slate-400 mb-1">رمز عبور</label>
-                      <input
-                        required
-                        type="password"
-                        dir="ltr"
-                        value={loginForm.password}
-                        onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-black/55 border border-violet-500/25 text-sm text-white focus:border-violet-400 focus:outline-none"
-                      />
-                    </div>
-                    <button
-                      disabled={authBusy}
-                      type="submit"
-                      className="pomp-glass-btn pomp-glass-btn-purple w-full py-2.5 rounded-xl text-sm font-bold"
-                    >
-                      {authBusy ? 'در حال بررسی...' : 'ورود به پنل کاربری'}
-                    </button>
-                  </form>
+                  {authTab === 'login' ? (
+                    <form onSubmit={(e) => void handleLogin(e)} className="space-y-4">
+                      <div>
+                        <div className="text-[11px] font-mono text-violet-300 mb-1" dir="ltr">POMP NET MOHAMMAD · USER PORTAL</div>
+                        <h2 className="text-lg font-bold text-white">ورود به حساب کاربری</h2>
+                      </div>
+                      <div>
+                        <label className="block text-xs text-slate-400 mb-1">نام کاربری یا شناسه عددی تلگرام</label>
+                        <input
+                          required
+                          dir="ltr"
+                          value={loginForm.identifier}
+                          onChange={(e) => setLoginForm({ ...loginForm, identifier: e.target.value })}
+                          placeholder="username or telegram id"
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-black/55 border border-violet-500/25 text-sm font-mono text-white focus:border-violet-400 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs text-slate-400 mb-1">رمز عبور</label>
+                        <input
+                          required
+                          type="password"
+                          dir="ltr"
+                          value={loginForm.password}
+                          onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-black/55 border border-violet-500/25 text-sm text-white focus:border-violet-400 focus:outline-none"
+                        />
+                      </div>
+                      <button
+                        disabled={authBusy}
+                        type="submit"
+                        className="pomp-glass-btn pomp-glass-btn-purple w-full py-2.5 rounded-xl text-sm font-bold"
+                      >
+                        {authBusy ? 'در حال بررسی...' : 'ورود به پنل کاربری'}
+                      </button>
+                    </form>
+                  ) : (
+                    <form onSubmit={(e) => void handleRegister(e)} className="space-y-3.5">
+                      <div>
+                        <div className="text-[11px] font-mono text-emerald-300 mb-1" dir="ltr">POMP NET MOHAMMAD · NEW ACCOUNT</div>
+                        <h2 className="text-lg font-bold text-white">ساخت حساب کاربری رایگان</h2>
+                      </div>
+                      <div>
+                        <label className="block text-xs text-slate-400 mb-1">نام و نام خانوادگی</label>
+                        <input
+                          required
+                          value={registerForm.full_name}
+                          onChange={(e) => setRegisterForm({ ...registerForm, full_name: e.target.value })}
+                          placeholder="مثلاً: علی محمدی"
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-black/55 border border-emerald-500/25 text-sm text-white focus:border-emerald-400 focus:outline-none"
+                        />
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs text-slate-400 mb-1">نام کاربری (انگلیسی)</label>
+                          <input
+                            required
+                            dir="ltr"
+                            value={registerForm.username}
+                            onChange={(e) => setRegisterForm({ ...registerForm, username: e.target.value })}
+                            placeholder="ali_dev"
+                            className="w-full px-3.5 py-2.5 rounded-xl bg-black/55 border border-emerald-500/25 text-sm font-mono text-white focus:border-emerald-400 focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs text-slate-400 mb-1">آیدی عددی تلگرام (اختیاری)</label>
+                          <input
+                            dir="ltr"
+                            value={registerForm.telegram_id}
+                            onChange={(e) => setRegisterForm({ ...registerForm, telegram_id: e.target.value })}
+                            placeholder="123456789"
+                            className="w-full px-3.5 py-2.5 rounded-xl bg-black/55 border border-emerald-500/25 text-sm font-mono text-white focus:border-emerald-400 focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs text-slate-400 mb-1">رمز عبور (حداقل ۶ کاراکتر)</label>
+                        <input
+                          required
+                          minLength={6}
+                          type="password"
+                          dir="ltr"
+                          value={registerForm.password}
+                          onChange={(e) => setRegisterForm({ ...registerForm, password: e.target.value })}
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-black/55 border border-emerald-500/25 text-sm text-white focus:border-emerald-400 focus:outline-none"
+                        />
+                      </div>
+                      <button
+                        disabled={authBusy}
+                        type="submit"
+                        className="pomp-glass-btn pomp-glass-btn-success w-full py-2.5 rounded-xl text-sm font-bold"
+                      >
+                        {authBusy ? 'در حال ثبت‌نام...' : 'تکمیل ثبت‌نام و ورود به پنل'}
+                      </button>
+                    </form>
+                  )}
                 </div>
               ) : (
                 <div className="pomp-glass-card pomp-glass-card-gold rounded-2xl p-6 space-y-5">
@@ -1401,20 +1484,20 @@ export default function App() {
                       <h2 className="text-lg font-bold text-white">ورود اختصاصی مالک کل سیستم</h2>
                     </div>
                     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-400/35 text-[11px] font-semibold text-amber-200">
-                      <Lock className="w-3 h-3" />
-                      ثبت‌نام مالک قفل است
+                      <Crown className="w-3 h-3" />
+                      مدیریت کل
                     </span>
                   </div>
 
                   {authError && (
-                    <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-200">
+                    <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-200 leading-relaxed">
                       {authError}
                     </div>
                   )}
 
                   <form onSubmit={(e) => void handleOwnerLogin(e)} className="space-y-4">
                     <p className="text-xs text-slate-400 leading-relaxed">
-                      این بخش منحصراً برای مالک اصلی پلتفرم <strong className="text-white">POMP NET MOHAMMAD</strong> جهت کنترل ربات مادر، کاربران و سرورها طراحی شده است و ثبت‌نام جدید مالک غیرفعال می‌باشد.
+                      بخش مدیریت کل <strong className="text-white">POMP NET MOHAMMAD</strong> جهت کنترل ربات مادر، کاربران، سرورها و مینی‌اپلیکیشن‌ها.
                     </p>
                     <div>
                       <label className="block text-xs text-slate-400 mb-1">رمز عبور مالک کل</label>
@@ -1424,7 +1507,7 @@ export default function App() {
                         dir="ltr"
                         value={ownerPassword}
                         onChange={(e) => setOwnerPassword(e.target.value)}
-                        placeholder="رمز عبور محرمانه مالک"
+                        placeholder="رمز عبور مالک کل"
                         className="w-full px-3.5 py-2.5 rounded-xl bg-black/55 border border-amber-500/25 text-sm font-mono text-white focus:border-amber-400 focus:outline-none"
                       />
                     </div>
@@ -1440,7 +1523,7 @@ export default function App() {
               )}
 
               {isGitHubPagesHost() && (
-                <div className="pomp-glass-card pomp-glass-card-cyan rounded-2xl p-4 space-y-2.5">
+                <div className="pomp-glass-card pomp-glass-card-cyan rounded-2xl p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-cyan-200">اتصال پنل GitHub Pages به سرور بک‌اند</span>
                     <span className="text-[10px] font-mono text-slate-400" dir="ltr">?api=https://...</span>
@@ -1450,7 +1533,7 @@ export default function App() {
                       dir="ltr"
                       value={apiBaseInput}
                       onChange={(e) => setApiBaseInput(e.target.value)}
-                      placeholder="https://mohammadpompnetpanel.paroond.ir"
+                      placeholder="https://ais-pre-tzldgcnrqvs3p3cqhiazcb-1017788827084.europe-west2.run.app"
                       className="flex-1 px-3 py-2 rounded-xl bg-black/55 border border-cyan-500/25 text-xs font-mono text-white"
                     />
                     <button
@@ -1464,6 +1547,16 @@ export default function App() {
                     >
                       اتصال
                     </button>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <a
+                      href="https://ais-pre-tzldgcnrqvs3p3cqhiazcb-1017788827084.europe-west2.run.app"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="pomp-glass-btn pomp-glass-btn-success px-3 py-1.5 rounded-xl text-[11px] font-semibold"
+                    >
+                      باز کردن مستقیم پنل ابری اصلی (بدون محدودیت CORS)
+                    </a>
                   </div>
                   {apiBaseSavedMsg && (
                     <div className="text-[11px] text-emerald-300">{apiBaseSavedMsg}</div>
