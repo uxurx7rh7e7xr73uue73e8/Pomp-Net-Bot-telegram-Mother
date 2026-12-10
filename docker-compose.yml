@@ -1,0 +1,22 @@
+services:
+  faoxima-ai:
+    build: .
+    container_name: faoxima-ai-master
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - MASTER_BOT_TOKEN=${MASTER_BOT_TOKEN}
+      - MASTER_BOT_USERNAME=${MASTER_BOT_USERNAME:-PompnetemailBot}
+      - MASTER_ADMIN_ID=${MASTER_ADMIN_ID:-8591858191}
+      - FAOXIMA_ENCRYPTION_KEY=${FAOXIMA_ENCRYPTION_KEY}
+      - ADMIN_PASSCODE=${ADMIN_PASSCODE}
+      - APP_URL=${APP_URL}
+    volumes:
+      - faoxima_data:/app/data
+
+volumes:
+  faoxima_data:

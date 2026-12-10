@@ -1,0 +1,8 @@
+{
+  "name": "MOHAMMAD POMPNET — ربات‌ساز رایگان و هوشمند تلگرام",
+  "description": "پلتفرم واقعی، رایگان و چندکاربره ساخت و مدیریت ربات‌های تلگرام با برند MOHAMMAD POMPNET: فروش خودکار VPN، بازی و سکه روزانه، قفل عضویت اجباری واقعی و کنترل آنی روشن/خاموش",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
