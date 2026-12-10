@@ -21,6 +21,7 @@ import {
   PlusCircle,
   Radio,
   RefreshCw,
+  Rocket,
   RotateCcw,
   Search,
   Settings,
@@ -42,6 +43,8 @@ import { BotWorkspace, type BotWorkspaceTabId } from './components/BotWorkspace'
 import { AnalyticsAreaChart } from './components/Charts';
 import { ForcedChannelsEditor } from './components/ForcedChannelsEditor';
 import { TelegramMiniApp } from './components/TelegramMiniApp';
+import { PinnedBotsBanner } from './components/PinnedBotsBanner';
+import { RailwayDeployerModal } from './components/RailwayDeployerModal';
 import {
   BOT_MODE_PRESETS,
   type BotModeId,
@@ -249,6 +252,7 @@ export default function App() {
   const [builderBusy, setBuilderBusy] = useState(false);
   const [builderError, setBuilderError] = useState<string | null>(null);
   const [togglingBotId, setTogglingBotId] = useState<string | null>(null);
+  const [railwayModalOpen, setRailwayModalOpen] = useState(false);
 
   // Settings & Support states
   const [profileForm, setProfileForm] = useState({ full_name: '', email: '', telegram_id: '', new_password: '' });
@@ -526,6 +530,38 @@ export default function App() {
     }
   };
 
+  const openBuilderWithMode = (mode: BotModeId) => {
+    const matched = BOT_MODE_PRESETS.find((p) => p.id === mode);
+    const preset = matched?.preset;
+    setBuilderForm((prev) => ({
+      ...prev,
+      bot_mode: mode,
+      blueprint_id: '',
+      blueprint_title: '',
+      site_button_only: mode === 'site_button_only',
+      vpn_enabled: preset ? preset.vpn_enabled : prev.vpn_enabled,
+      test_account_enabled: preset ? preset.test_account_enabled : prev.test_account_enabled,
+      games_enabled: preset ? preset.games_enabled : prev.games_enabled,
+      anon_chat_enabled: preset ? preset.anon_chat_enabled : prev.anon_chat_enabled,
+      ai_chat_enabled: preset ? preset.ai_chat_enabled : prev.ai_chat_enabled,
+      proxy_enabled: preset ? preset.proxy_enabled : prev.proxy_enabled,
+      qr_enabled: preset ? preset.qr_enabled : prev.qr_enabled,
+      allow_builder_promo: preset ? preset.allow_builder_promo : prev.allow_builder_promo,
+    }));
+    setBuilderStep(1);
+    setCreatedBot(null);
+    setBuilderError(null);
+    if (user) {
+      navigate('builder');
+    } else {
+      setPendingDeepLink({ page: 'builder', botId: null, tab: 'overview' });
+      setAuthGateway('user');
+      setAuthTab('login');
+      setAuthError(null);
+      navigate('auth');
+    }
+  };
+
   const handleToggleBotPower = async (targetBot: BotRecord) => {
     setTogglingBotId(targetBot.id);
     setBulkFeedback(null);
@@ -704,7 +740,16 @@ export default function App() {
               </button>
             </nav>
 
-            <div className="shrink-0">
+            <div className="shrink-0 flex items-center gap-2.5">
+              <button
+                onClick={() => setRailwayModalOpen(true)}
+                className="pomp-glass-btn pomp-glass-btn-success px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer"
+              >
+                <Rocket className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">دیپلوی گیت‌هاب روی ریلوی</span>
+                <span className="sm:hidden">دیپلوی ریلوی</span>
+              </button>
+
               <button
                 onClick={() => {
                   setAuthGateway('user');
@@ -722,6 +767,13 @@ export default function App() {
 
         {page === 'home' && (
           <main className="flex-1">
+            <div className="max-w-7xl mx-auto px-6 pt-6">
+              <PinnedBotsBanner
+                onOpenRailwayDeployer={() => setRailwayModalOpen(true)}
+                onSelectTemplate={openBuilderWithMode}
+              />
+            </div>
+
             {/* Hero Section */}
             <section className="relative overflow-hidden border-b border-violet-500/15">
               <div
@@ -1758,23 +1810,39 @@ export default function App() {
             </div>
           </div>
 
-          <button
-            onClick={() => {
-              setBuilderStep(1);
-              setCreatedBot(null);
-              navigate('builder');
-            }}
-            className="pomp-glass-btn pomp-glass-btn-success px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0"
-          >
-            <PlusCircle className="w-3.5 h-3.5" />
-            <span>ساخت ربات جدید</span>
-          </button>
+          <div className="flex items-center gap-2.5">
+            <button
+              onClick={() => setRailwayModalOpen(true)}
+              className="pomp-glass-btn pomp-glass-btn-cyan px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer"
+            >
+              <Rocket className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">دیپلوی گیت‌هاب روی ریلوی</span>
+              <span className="sm:hidden">دیپلوی ریلوی</span>
+            </button>
+
+            <button
+              onClick={() => {
+                setBuilderStep(1);
+                setCreatedBot(null);
+                navigate('builder');
+              }}
+              className="pomp-glass-btn pomp-glass-btn-success px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer"
+            >
+              <PlusCircle className="w-3.5 h-3.5" />
+              <span>ساخت ربات جدید</span>
+            </button>
+          </div>
         </header>
 
         <main className="flex-1 p-6 max-w-7xl w-full mx-auto space-y-6">
           {/* PAGE: DASHBOARD */}
           {page === 'dashboard' && (
             <div className="space-y-6">
+              <PinnedBotsBanner
+                onOpenRailwayDeployer={() => setRailwayModalOpen(true)}
+                onSelectTemplate={openBuilderWithMode}
+              />
+
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 {[
                   { label: 'ربات‌های فعال / کل', value: `${dashStats?.active_bots ?? 0} / ${dashStats?.total_bots ?? 0}` },
@@ -2893,6 +2961,13 @@ export default function App() {
           {page === 'admin' && isSuperAdmin && <AdminConsole />}
         </main>
       </div>
+
+      <RailwayDeployerModal
+        isOpen={railwayModalOpen}
+        onClose={() => setRailwayModalOpen(false)}
+        userBots={bots}
+        onPanelAttached={() => void handleRefreshBots()}
+      />
     </div>
   );
 }

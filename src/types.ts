@@ -65,6 +65,8 @@ export type BotModeId =
   | 'news_rss'
   | 'channel_post_studio'
   | 'telegram_self_bot'
+  | 'railway_panel_maker'
+  | 'ai_superbot'
   | 'ai_image_prompt'
   | 'invoice_receipt'
   | 'crm_leads'
@@ -125,6 +127,54 @@ export const BOT_MODE_PRESETS: Array<{
       games_enabled: false,
       anon_chat_enabled: false,
       ai_chat_enabled: false,
+      proxy_enabled: false,
+      qr_enabled: false,
+      allow_builder_promo: false,
+    },
+  },
+  {
+    id: 'telegram_self_bot',
+    title: '📌 ربات سلف‌ساز رایگان (بدون سکه با برند خودتان)',
+    desc: 'هر کاربری داخل ربات شما با شماره + کد + تایید دومرحله‌ای سلف شخصی رایگان می‌سازد: ضدحذف پیام، منشی Business، ساعت بیو و دستورات .ping/.time/.font',
+    badge: 'پین‌شده · رایگان',
+    preset: {
+      vpn_enabled: false,
+      test_account_enabled: false,
+      games_enabled: false,
+      anon_chat_enabled: false,
+      ai_chat_enabled: true,
+      proxy_enabled: false,
+      qr_enabled: true,
+      allow_builder_promo: false,
+    },
+  },
+  {
+    id: 'railway_panel_maker',
+    title: '📌 ربات پنل‌ساز گیت‌هاب ریلوی (ضد‌بن با برند خودتان)',
+    desc: 'تمام پروژه‌های گیت‌هاب را با دکمه‌های شیشه‌ای رنگی می‌آورد تا کاربران فقط با انتخاب پروژه و توکن Railway.com پنل فوق امن ضد‌بن بسازند',
+    badge: 'پین‌شده · گیت‌هاب',
+    preset: {
+      vpn_enabled: false,
+      test_account_enabled: false,
+      games_enabled: false,
+      anon_chat_enabled: false,
+      ai_chat_enabled: false,
+      proxy_enabled: false,
+      qr_enabled: true,
+      allow_builder_promo: false,
+    },
+  },
+  {
+    id: 'ai_superbot',
+    title: '📌 ربات هوش مصنوعی پیشرفته رایگان (با برند خودتان)',
+    desc: 'چت آزاد نامحدود Gemini، تحلیل و استخراج متن عکس (OCR)، تبدیل ویس به متن، کدنویسی و دیباگ، ترجمه و تولید پرامپت — کاملاً رایگان بدون سکه',
+    badge: 'پین‌شده · Gemini',
+    preset: {
+      vpn_enabled: false,
+      test_account_enabled: false,
+      games_enabled: false,
+      anon_chat_enabled: false,
+      ai_chat_enabled: true,
       proxy_enabled: false,
       qr_enabled: false,
       allow_builder_promo: false,
@@ -751,22 +801,6 @@ export const BOT_MODE_PRESETS: Array<{
       ai_chat_enabled: true,
       proxy_enabled: false,
       qr_enabled: false,
-      allow_builder_promo: false,
-    },
-  },
-  {
-    id: 'telegram_self_bot',
-    title: 'ربات سلف پیشرفته مجموعه پمپ نت محمد',
-    desc: 'سلف تلگرامی: ضدحذف پیام، منشی Business، ساعت در بیو، دستورات .ping/.time/.font و تایپ انیمیشنی',
-    badge: 'سلف پیشرفته',
-    preset: {
-      vpn_enabled: false,
-      test_account_enabled: false,
-      games_enabled: false,
-      anon_chat_enabled: false,
-      ai_chat_enabled: false,
-      proxy_enabled: false,
-      qr_enabled: true,
       allow_builder_promo: false,
     },
   },

@@ -329,7 +329,8 @@ export function initDatabase(): void {
     );
   `);
 
-  // Restore any missing bots from permanent JSON backup
+  // Restore any missing users and bots from permanent JSON backups
+  restorePermanentUsersRegistry();
   restorePermanentBotsRegistry();
 
   const now = new Date().toISOString();
@@ -404,7 +405,7 @@ export function initDatabase(): void {
     // ignore
   }
 
-  // Ensure Mansoorplay_bot has token_plain backfilled only if missing, and remains active
+  // Ensure Mansoorplay_bot is active and protected, and remove synthetic mock bot 9988776655 if present
   try {
     db.prepare(`
       UPDATE bots
@@ -414,6 +415,19 @@ export function initDatabase(): void {
           updated_at = ?
       WHERE telegram_bot_id = '9232135703' OR bot_username = 'Mansoorplay_bot'
     `).run(now);
+
+    const mockKs8 = db.prepare(`SELECT id FROM bots WHERE telegram_bot_id = '9988776655' AND bot_username = 'ks8dhwodbot'`).get();
+    if (mockKs8) {
+      db.exec(`DROP TRIGGER IF EXISTS trg_prevent_bot_delete;`);
+      db.prepare(`DELETE FROM bots WHERE telegram_bot_id = '9988776655' AND bot_username = 'ks8dhwodbot'`).run();
+      db.exec(`
+        CREATE TRIGGER IF NOT EXISTS trg_prevent_bot_delete
+        BEFORE DELETE ON bots
+        BEGIN
+          SELECT RAISE(ABORT, 'BOT_DELETE_LOCKED');
+        END;
+      `);
+    }
   } catch {
     // ignore
   }
@@ -458,8 +472,63 @@ export function initDatabase(): void {
   setSetting('owner_web_claimed', 'true');
   setSetting('skip_env_admin_seed', 'true');
 
-  // Immediately mirror all bots to the permanent disk registry
+  // Immediately mirror all users and bots to the permanent disk registries
+  syncPermanentUsersRegistry();
   syncPermanentBotsRegistry();
+}
+
+export function syncPermanentUsersRegistry(): void {
+  try {
+    const users = db.prepare(`SELECT * FROM users`).all();
+    const filePath = path.join(DATA_DIR, 'permanent_users_registry.json');
+    fs.writeFileSync(filePath, JSON.stringify(users, null, 2), 'utf-8');
+  } catch (err) {
+    console.error('[USERS_REGISTRY_SYNC_ERROR]', err);
+  }
+}
+
+export function restorePermanentUsersRegistry(): void {
+  try {
+    const filePath = path.join(DATA_DIR, 'permanent_users_registry.json');
+    if (!fs.existsSync(filePath)) return;
+    const raw = fs.readFileSync(filePath, 'utf-8');
+    const users = JSON.parse(raw);
+    if (!Array.isArray(users)) return;
+
+    const checkUserStmt = db.prepare(`SELECT id FROM users WHERE id = ? OR username = ?`);
+    const insertStmt = db.prepare(`
+      INSERT OR IGNORE INTO users (
+        id, telegram_id, username, full_name, email, password_hash, role, status,
+        ban_reason, max_bots_limit, ai_daily_limit, ai_used_today, ai_usage_date, created_at, last_active_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    const now = new Date().toISOString();
+    for (const u of users) {
+      if (!u || !u.id || !u.username || !u.password_hash) continue;
+      const existing = checkUserStmt.get(u.id, u.username);
+      if (!existing) {
+        insertStmt.run(
+          String(u.id),
+          u.telegram_id ? String(u.telegram_id) : null,
+          String(u.username),
+          String(u.full_name || u.username),
+          u.email ? String(u.email) : null,
+          String(u.password_hash),
+          u.role === 'super_admin' ? 'super_admin' : 'user',
+          u.status === 'banned' ? 'banned' : 'active',
+          u.ban_reason ? String(u.ban_reason) : null,
+          Number(u.max_bots_limit) || 10000,
+          Number(u.ai_daily_limit) || 10000,
+          Number(u.ai_used_today) || 0,
+          String(u.ai_usage_date || now.slice(0, 10)),
+          String(u.created_at || now),
+          String(u.last_active_at || now)
+        );
+      }
+    }
+  } catch (err) {
+    console.error('[USERS_REGISTRY_RESTORE_ERROR]', err);
+  }
 }
 
 export function syncPermanentBotsRegistry(): void {

@@ -877,6 +877,79 @@ export function TelegramMiniApp({ initialMode, onExitToSite }: TelegramMiniAppPr
               )}
             </div>
 
+            {/* 🌟 Pinned Free Branded Bot Templates inside MiniApp */}
+            <div className="pomp-glass-card rounded-3xl p-4 space-y-2.5 border border-violet-500/30 bg-gradient-to-br from-violet-950/30 to-black/60">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-violet-300 flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  <span>📌 ربات‌های پین‌شده رایگان (با برند خودتان بسازید)</span>
+                </span>
+                <a
+                  href="https://github.com/uxurx7rh7e7xr73uue73e8/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[11px] text-slate-300 hover:text-white flex items-center gap-1"
+                >
+                  <span>گیت‌هاب شما</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMasterTab('build');
+                    setCreateForm((p) => ({ ...p, bot_mode: 'telegram_self_bot', blueprint_id: '', blueprint_title: '', site_button_only: false }));
+                  }}
+                  className={`pomp-glass-btn pomp-glass-btn-purple py-2.5 px-2.5 rounded-xl text-[11px] font-bold justify-center cursor-pointer ${
+                    createForm.bot_mode === 'telegram_self_bot' ? 'ring-2 ring-white/75' : ''
+                  }`}
+                >
+                  <span>📱 ساخت ربات سلف رایگان</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMasterTab('build');
+                    setCreateForm((p) => ({ ...p, bot_mode: 'railway_panel_maker', blueprint_id: '', blueprint_title: '', site_button_only: false }));
+                  }}
+                  className={`pomp-glass-btn pomp-glass-btn-success py-2.5 px-2.5 rounded-xl text-[11px] font-bold justify-center cursor-pointer ${
+                    createForm.bot_mode === 'railway_panel_maker' ? 'ring-2 ring-white/75' : ''
+                  }`}
+                >
+                  <span>🚀 ساخت پنل‌ساز گیت‌هاب</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMasterTab('build');
+                    setCreateForm((p) => ({ ...p, bot_mode: 'ai_superbot', blueprint_id: '', blueprint_title: '', site_button_only: false }));
+                  }}
+                  className={`pomp-glass-btn pomp-glass-btn-danger py-2.5 px-2.5 rounded-xl text-[11px] font-bold justify-center cursor-pointer ${
+                    createForm.bot_mode === 'ai_superbot' ? 'ring-2 ring-white/75' : ''
+                  }`}
+                >
+                  <span>🤖 ساخت هوش مصنوعی رایگان</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMasterTab('build');
+                    setCreateForm((p) => ({ ...p, bot_mode: 'vpn_shop', blueprint_id: '', blueprint_title: '', site_button_only: false }));
+                  }}
+                  className={`pomp-glass-btn pomp-glass-btn-cyan py-2.5 px-2.5 rounded-xl text-[11px] font-bold justify-center cursor-pointer ${
+                    createForm.bot_mode === 'vpn_shop' ? 'ring-2 ring-white/75' : ''
+                  }`}
+                >
+                  <span>🛡 ساخت فروشگاه VPN</span>
+                </button>
+              </div>
+            </div>
+
             {/* Glass Tab Switcher (Always accessible without login/Gmail) */}
             <div className="pomp-glass-card grid grid-cols-2 gap-2 p-1.5 rounded-2xl">
               <button

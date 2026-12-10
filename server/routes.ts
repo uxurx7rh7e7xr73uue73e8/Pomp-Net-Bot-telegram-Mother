@@ -11,6 +11,7 @@ import {
   hasSuperAdminClaimed,
   setSetting,
   syncPermanentBotsRegistry,
+  syncPermanentUsersRegistry,
 } from './db.ts';
 import {
   decryptSecret,
@@ -81,6 +82,27 @@ import {
   search1000Blueprints,
 } from '../shared/botCatalog1000.ts';
 import { getUpstreamOriginUrl, sortBotsWithVpnPinnedFirst } from './telegramEngine.ts';
+import {
+  RAILWAY_DEPLOY_TEMPLATES,
+  fetchUserGitHubRepos,
+  getMergedRailwayProjectsList,
+  validateRailwayToken,
+  deployAntiBan3xUiPanel,
+  generateInstantCloudBpBundle,
+  deployRealCloudBpWorkerPanel,
+  USER_GITHUB_PROFILE,
+  USER_GITHUB_REPO,
+  RAILWAY_SITE_URL,
+  MASTER_BOT_USERNAME,
+  BRAND_PLATFORM_NAME,
+} from './railwayDeployer.ts';
+import {
+  startSelfPhoneLogin,
+  verifySelfPhoneCode,
+  verifySelfTwoFaPassword,
+  getSelfSessionStatus,
+  stopSelfUserbot,
+} from './selfBotEngine.ts';
 
 interface AuthUser {
   id: string;
@@ -577,7 +599,7 @@ export function createApiRouter(): express.Router {
     );
 
     const token = generateSessionToken();
-    const expiresAt = new Date(Date.now() + 7 * 86400000).toISOString();
+    const expiresAt = new Date(Date.now() + 365 * 86400000).toISOString();
     db.prepare(`INSERT INTO sessions (token_hash, user_id, expires_at, ip_address, created_at) VALUES (?, ?, ?, ?, ?)`).run(
       hashSessionToken(token),
       userId,
@@ -585,6 +607,7 @@ export function createApiRouter(): express.Router {
       req.ip || '',
       now
     );
+    syncPermanentUsersRegistry();
 
     await logAndNotifyMasterAdmin({
       eventType: 'user_registered',
@@ -654,7 +677,7 @@ export function createApiRouter(): express.Router {
     const now = new Date().toISOString();
     db.prepare(`UPDATE users SET last_active_at = ? WHERE id = ?`).run(now, row.id);
     const token = generateSessionToken();
-    const expiresAt = new Date(Date.now() + 7 * 86400000).toISOString();
+    const expiresAt = new Date(Date.now() + 365 * 86400000).toISOString();
     db.prepare(`INSERT INTO sessions (token_hash, user_id, expires_at, ip_address, created_at) VALUES (?, ?, ?, ?, ?)`).run(
       hashSessionToken(token),
       row.id,
@@ -662,6 +685,7 @@ export function createApiRouter(): express.Router {
       req.ip || '',
       now
     );
+    syncPermanentUsersRegistry();
 
     res.json({ token, user: sanitizeUserForClient(row) });
   });
@@ -717,7 +741,7 @@ export function createApiRouter(): express.Router {
     row.status = 'active';
     row.telegram_id = MASTER_ADMIN_TELEGRAM_ID;
     const token = generateSessionToken();
-    const expiresAt = new Date(Date.now() + 7 * 86400000).toISOString();
+    const expiresAt = new Date(Date.now() + 365 * 86400000).toISOString();
     db.prepare(`INSERT INTO sessions (token_hash, user_id, expires_at, ip_address, created_at) VALUES (?, ?, ?, ?, ?)`).run(
       hashSessionToken(token),
       row.id,
@@ -725,6 +749,7 @@ export function createApiRouter(): express.Router {
       req.ip || '',
       now
     );
+    syncPermanentUsersRegistry();
 
     res.json({ token, user: sanitizeUserForClient(row) });
   });
@@ -754,7 +779,7 @@ export function createApiRouter(): express.Router {
     const now = new Date().toISOString();
     db.prepare(`UPDATE users SET last_active_at = ? WHERE id = ?`).run(now, row.id);
     const sessionToken = generateSessionToken();
-    const expiresAt = new Date(Date.now() + 7 * 86400000).toISOString();
+    const expiresAt = new Date(Date.now() + 365 * 86400000).toISOString();
     db.prepare(`INSERT INTO sessions (token_hash, user_id, expires_at, ip_address, created_at) VALUES (?, ?, ?, ?, ?)`).run(
       hashSessionToken(sessionToken),
       row.id,
@@ -762,6 +787,7 @@ export function createApiRouter(): express.Router {
       req.ip || 'tg-magic',
       now
     );
+    syncPermanentUsersRegistry();
 
     res.json({
       token: sessionToken,
@@ -833,6 +859,7 @@ export function createApiRouter(): express.Router {
       db.prepare(`UPDATE users SET password_hash = ? WHERE id = ?`).run(hashPassword(new_password), user.id);
     }
 
+    syncPermanentUsersRegistry();
     const updated = db.prepare(`SELECT id, telegram_id, username, full_name, email, role, status, max_bots_limit, ai_daily_limit, ai_used_today, created_at FROM users WHERE id = ?`).get(user.id) as AuthUser;
     res.json({ user: sanitizeUserForClient(updated) });
   });
@@ -4453,6 +4480,308 @@ export function createApiRouter(): express.Router {
       subdomain: result.subdomain || '',
       public_app_url: getSetting('public_app_url', ''),
     });
+  });
+
+  // ==========================================
+  // Railway Deployer & GitHub Panels Endpoints
+  // ==========================================
+  router.get('/railway/info', async (_req, res) => {
+    const [githubRepos, mergedProjects] = await Promise.all([
+      fetchUserGitHubRepos(),
+      getMergedRailwayProjectsList(),
+    ]);
+    res.json({
+      ok: true,
+      brand: BRAND_PLATFORM_NAME,
+      templates: RAILWAY_DEPLOY_TEMPLATES,
+      github_repos: githubRepos,
+      projects: mergedProjects,
+      github_profile: USER_GITHUB_PROFILE,
+      github_repo: USER_GITHUB_REPO,
+      railway_url: RAILWAY_SITE_URL,
+      master_bot_username: MASTER_BOT_USERNAME,
+      pinned_templates: [
+        {
+          id: 'telegram_self_bot',
+          mode: 'telegram_self_bot',
+          title: '⚡ ربات سلف‌ساز رایگان (برند شخصی)',
+          badge: 'رایگان و بدون سکه',
+          desc: 'ربات سلف‌ساز اختصاصی خودتان را با توکن @BotFather بسازید: کاربران داخل ربات با شماره و کد وصل می‌شوند (ضدحذف، ضدویرایش، ذخیره تایمردار، ساعت بیو، منشی AI و دستورات نقطه‌ای).',
+          action: 'create_mode',
+        },
+        {
+          id: 'railway_panel_maker',
+          mode: 'railway_panel_maker',
+          title: '🚀 ربات پنل‌ساز ریلوی (گیت‌هاب شما)',
+          badge: 'آنتی‌بن + متصل به گیت‌هاب',
+          desc: 'ربات اختصاصی ساخت پنل رایگان 3X-UI / Hiddify / Marzban روی Railway را با برند خودتان بسازید — مستقیم متصل به مخازن گیت‌هاب شما.',
+          action: 'create_mode',
+        },
+        {
+          id: 'ai_superbot',
+          mode: 'ai_superbot',
+          title: '🤖 ربات هوش مصنوعی پیشرفته (رایگان)',
+          badge: 'هوش مصنوعی نامحدود',
+          desc: 'ربات هوش مصنوعی اختصاصی با برند خودتان: چت پیشرفته، کدنویسی، ترجمه، خلاصه‌سازی، تولید پرامپت و تحلیل عکس کاملاً رایگان برای همه.',
+          action: 'create_mode',
+        },
+        {
+          id: 'vpn_shop',
+          mode: 'vpn_shop',
+          title: '🛡 ربات فروشگاه VPN و کانفیگ',
+          badge: 'اتصال ۶ پنل',
+          desc: 'فروش خودکار اشتراک، تست رایگان، تمدید و مدیریت مشترکین متصل به پنل‌های 3X-UI، مرزبان و هیدیفای.',
+          action: 'create_mode',
+        },
+      ],
+    });
+  });
+
+  router.post('/railway/validate-token', async (req, res) => {
+    const { token } = req.body as { token?: string };
+    const cleanToken = typeof token === 'string' ? token.trim() : '';
+    if (!cleanToken) {
+      res.status(400).json({ error: 'توکن API سرویس ریلوی الزامی است.' });
+      return;
+    }
+
+    const check = await validateRailwayToken(cleanToken);
+    if (!check.ok) {
+      res.status(400).json({ error: check.error || 'توکن Railway نامعتبر است.' });
+      return;
+    }
+
+    res.json({ ok: true, account: check.account });
+  });
+
+  router.post('/railway/deploy', async (req, res) => {
+    const { token, template_id, custom_github_repo, project_name, admin_user, admin_password } = req.body as {
+      token?: string;
+      template_id?: string;
+      custom_github_repo?: string;
+      project_name?: string;
+      admin_user?: string;
+      admin_password?: string;
+    };
+
+    const cleanToken = typeof token === 'string' ? token.trim() : '';
+    if (!cleanToken) {
+      res.status(400).json({ error: 'توکن Railway الزامی است. لطفاً توکن حساب خود را از railway.com دریافت و وارد کنید.' });
+      return;
+    }
+
+    const result = await deployAntiBan3xUiPanel({
+      token: cleanToken,
+      templateId: template_id,
+      customGithubRepo: custom_github_repo,
+      customProjectName: project_name,
+      adminUser: admin_user,
+      adminPassword: admin_password,
+    });
+
+    if (!result.ok) {
+      res.status(400).json({ error: result.error || 'خطا در دیپلوی پنل روی Railway.' });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      project_id: result.projectId,
+      project_name: result.projectName,
+      service_id: result.serviceId,
+      service_name: result.serviceName,
+      panel_url: result.panelUrl,
+      admin_username: result.adminUsername,
+      admin_password: result.adminPassword,
+      stealth_path: result.stealthPath,
+      railway_dashboard_url: result.railwayDashboardUrl,
+      source_label: result.sourceLabel,
+      anti_ban_notice: result.antiBanNotice,
+    });
+  });
+
+  router.post('/cloudbp/generate-configs', (req, res) => {
+    const { host, clean_ip, uuid, trojan_password } = (req.body || {}) as {
+      host?: string;
+      clean_ip?: string;
+      uuid?: string;
+      trojan_password?: string;
+    };
+    const bundle = generateInstantCloudBpBundle({
+      workerHostOrDomain: host,
+      cleanIp: clean_ip,
+      uuid,
+      trojanPassword: trojan_password,
+    });
+    res.json({ ok: true, bundle });
+  });
+
+  router.post('/cloudbp/deploy-worker', async (req, res) => {
+    const { account_id, api_token, worker_name, clean_ip, panel_password } = (req.body || {}) as {
+      account_id?: string;
+      api_token?: string;
+      worker_name?: string;
+      clean_ip?: string;
+      panel_password?: string;
+    };
+    const result = await deployRealCloudBpWorkerPanel({
+      accountId: String(account_id || ''),
+      apiToken: String(api_token || ''),
+      workerName: worker_name,
+      cleanIp: clean_ip,
+      panelPassword: panel_password,
+    });
+    if (!result.ok) {
+      res.status(400).json({ error: result.error || 'خطا در دیپلوی ورکر کلودفلر BPB.' });
+      return;
+    }
+    res.json({ ok: true, ...result });
+  });
+
+  router.post('/railway/attach-to-bot', requireAuth, async (req: AuthedRequest, res) => {
+    const { bot_id, panel_name, panel_url, admin_username, admin_password } = req.body as {
+      bot_id?: string;
+      panel_name?: string;
+      panel_url?: string;
+      admin_username?: string;
+      admin_password?: string;
+    };
+
+    if (!bot_id || !panel_url || !admin_username || !admin_password) {
+      res.status(400).json({ error: 'مشخصات کامل پنل (شناسه ربات، آدرس پنل، نام کاربری و رمز) الزامی است.' });
+      return;
+    }
+
+    const bot = getOwnedBot(String(bot_id), req.user!);
+    if (!bot) {
+      res.status(404).json({ error: 'ربات مورد نظر یافت نشد یا دسترسی ندارید.' });
+      return;
+    }
+
+    const safeUrlCheck = await validateSafePanelUrl(panel_url);
+    if (!safeUrlCheck.ok) {
+      res.status(400).json({ error: safeUrlCheck.error || 'آدرس پنل معتبر نیست.' });
+      return;
+    }
+
+    const panelId = crypto.randomUUID();
+    const now = new Date().toISOString();
+    const codePanel = `railway_${crypto.randomBytes(3).toString('hex')}`;
+    const namePanel = (panel_name || 'پنل اختصاصی ریلوی 3X-UI').trim();
+
+    db.prepare(`
+      INSERT INTO bot_panels (
+        id, bot_id, owner_user_id, code_panel, name_panel, panel_type, url_panel,
+        username_panel, secret_encrypted, auth_mode, inbound_id, status,
+        last_check_status, last_check_message, last_checked_at, created_at
+      ) VALUES (?, ?, ?, ?, ?, 'xui', ?, ?, ?, 'password', '1', 'active', 'ok', 'متصل شده از طریق دیپلوی خودکار ریلوی', ?, ?)
+    `).run(
+      panelId,
+      bot.id,
+      req.user!.id,
+      codePanel,
+      namePanel,
+      safeUrlCheck.normalizedUrl,
+      admin_username.trim(),
+      encryptSecret(admin_password),
+      now,
+      now
+    );
+
+    res.status(201).json({
+      ok: true,
+      panel_id: panelId,
+      message: `پنل ${namePanel} با موفقیت به ربات @${bot.bot_username} متصل گردید.`,
+    });
+  });
+
+  // ==========================================
+  // Self-Bot Engine Endpoints (Multi-User Free, Zero Coins)
+  // ==========================================
+  router.get('/self/status/:botId', (req, res) => {
+    const ownerTgId = typeof req.query.owner_tg_id === 'string' ? req.query.owner_tg_id.trim() : undefined;
+    const status = getSelfSessionStatus(String(req.params.botId), ownerTgId || undefined);
+    res.json({ ok: true, status });
+  });
+
+  router.post('/self/start-login', async (req, res) => {
+    const { bot_id, phone, owner_tg_id } = req.body as { bot_id?: string; phone?: string; owner_tg_id?: string };
+    const rawPhone = String(phone || '').trim();
+    if (!rawPhone) {
+      res.status(400).json({ error: 'شماره تلفن الزامی است.' });
+      return;
+    }
+
+    let targetBotId = String(bot_id || '').trim();
+    if (!targetBotId) {
+      const firstBot = db.prepare(`SELECT id FROM bots LIMIT 1`).get() as { id: string } | undefined;
+      targetBotId = firstBot?.id || 'default_self_container';
+    }
+
+    const ownerTg = typeof owner_tg_id === 'string' && owner_tg_id.trim() ? owner_tg_id.trim() : undefined;
+    const result = await startSelfPhoneLogin(targetBotId, rawPhone, ownerTg);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error || 'ارسال کد تایید به شماره ناموفق بود.' });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      bot_id: targetBotId,
+      owner_tg_id: ownerTg || null,
+      phone: result.phone,
+      is_code_via_app: result.isCodeViaApp,
+    });
+  });
+
+  router.post('/self/verify-code', async (req, res) => {
+    const { bot_id, code, owner_tg_id } = req.body as { bot_id?: string; code?: string; owner_tg_id?: string };
+    if (!bot_id || !code) {
+      res.status(400).json({ error: 'شناسه ربات و کد تایید الزامی است.' });
+      return;
+    }
+
+    const ownerTg = typeof owner_tg_id === 'string' && owner_tg_id.trim() ? owner_tg_id.trim() : undefined;
+    const result = await verifySelfPhoneCode(bot_id, code, ownerTg);
+    if (!result.ok && !result.need2FA) {
+      res.status(400).json({ error: result.error || 'کد تایید نامعتبر است.' });
+      return;
+    }
+
+    res.json({
+      ok: Boolean(result.ok),
+      need_2fa: Boolean(result.need2FA),
+      meta: result.meta || null,
+      error: result.error || null,
+    });
+  });
+
+  router.post('/self/verify-2fa', async (req, res) => {
+    const { bot_id, password, owner_tg_id } = req.body as { bot_id?: string; password?: string; owner_tg_id?: string };
+    if (!bot_id || !password) {
+      res.status(400).json({ error: 'شناسه ربات و رمز عبور 2FA الزامی است.' });
+      return;
+    }
+
+    const ownerTg = typeof owner_tg_id === 'string' && owner_tg_id.trim() ? owner_tg_id.trim() : undefined;
+    const result = await verifySelfTwoFaPassword(bot_id, password, ownerTg);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error || 'رمز دو مرحله‌ای نامعتبر است.' });
+      return;
+    }
+
+    res.json({ ok: true, meta: result.meta || null });
+  });
+
+  router.post('/self/stop', async (req, res) => {
+    const { bot_id, owner_tg_id } = req.body as { bot_id?: string; owner_tg_id?: string };
+    if (!bot_id) {
+      res.status(400).json({ error: 'شناسه ربات الزامی است.' });
+      return;
+    }
+    const ownerTg = typeof owner_tg_id === 'string' && owner_tg_id.trim() ? owner_tg_id.trim() : undefined;
+    await stopSelfUserbot(bot_id, true, ownerTg);
+    res.json({ ok: true });
   });
 
   return router;

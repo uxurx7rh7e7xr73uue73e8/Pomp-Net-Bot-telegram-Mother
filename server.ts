@@ -3,7 +3,7 @@ import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
 import { createServer as createViteServer } from 'vite';
-import { initDatabase, syncPermanentBotsRegistry } from './server/db.ts';
+import { initDatabase, syncPermanentBotsRegistry, syncPermanentUsersRegistry } from './server/db.ts';
 import { createApiRouter } from './server/routes.ts';
 import { childBotManager } from './server/telegramEngine.ts';
 
@@ -85,6 +85,7 @@ async function bootstrap() {
 
     setInterval(() => {
       try {
+        syncPermanentUsersRegistry();
         syncPermanentBotsRegistry();
       } catch {
         // ignore periodic registry sync errors

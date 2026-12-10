@@ -6,7 +6,9 @@ import {
   MASTER_ADMIN_TELEGRAM_ID,
   DEFAULT_MASTER_BOT_USERNAME,
   restorePermanentBotsRegistry,
+  restorePermanentUsersRegistry,
   syncPermanentBotsRegistry,
+  syncPermanentUsersRegistry,
 } from './db.ts';
 import { createTelegramMagicToken, decryptSecret, encryptSecret, hashPassword } from './crypto.ts';
 import {
@@ -22,6 +24,7 @@ import {
 import { runRealAiCompletion, runRealAiMultimodal, type AiProviderId } from './aiService.ts';
 import {
   getSelfSessionStatus,
+  getSelfUserPrefs,
   maskPhone,
   parseApiIdAndHash,
   registerSelfBotNotifier,
@@ -33,6 +36,7 @@ import {
   startSelfUserbotFromDb,
   stopAllSelfUserbots,
   stopSelfUserbot,
+  updateSelfUserPrefs,
   verifySelfPhoneCode,
   verifySelfTwoFaPassword,
 } from './selfBotEngine.ts';
@@ -53,6 +57,21 @@ import {
   getOrderedBlueprintCategories,
   search1000Blueprints,
 } from '../shared/botCatalog1000.ts';
+import {
+  deployAntiBan3xUiPanel,
+  deployRealCloudBpWorkerPanel,
+  generateInstantCloudBpBundle,
+  getMergedRailwayProjectsList,
+  resolveRailwayProjectPick,
+  validateRailwayToken,
+  RAILWAY_DEPLOY_TEMPLATES,
+  USER_GITHUB_PROFILE,
+  USER_GITHUB_REPO,
+  RAILWAY_SITE_URL,
+  BRAND_PLATFORM_NAME,
+  type CloudBpBundleResult,
+} from './railwayDeployer.ts';
+import { normalizePhoneNumber } from './selfBotEngine.ts';
 
 function getBlueprintIcon(categoryId?: string): string {
   if (!categoryId) return '🧩';
@@ -187,6 +206,8 @@ export type BotModeId =
   | 'channel_manager'
   | 'channel_post_studio'
   | 'telegram_self_bot'
+  | 'railway_panel_maker'
+  | 'ai_superbot'
   | 'group_guard'
   | 'auto_responder'
   | 'game_center'
@@ -261,7 +282,9 @@ export function resolveBotModePreset(mode: BotModeId) {
     file_uploader: 'ربات آپلودر فایل و صدور لینک اختصاصی با جوین اجباری',
     channel_manager: 'ربات مدیریت کانال و ارسال پست شیشه‌ای',
     channel_post_studio: 'مرکز فرماندهی و نشر شیشه‌ای (دکمه‌های رنگارنگ + چیدمان خاص ۱-۲-۲-۲-۱ + واکنش زنده)',
-    telegram_self_bot: 'ربات سلف پیشرفته مجموعه پمپ نت محمد (ضدحذف پیام + Business + ساعت بیو + دستورات زنده)',
+    telegram_self_bot: 'ربات سلف‌ساز رایگان با برند شخصی (ضدحذف + ساعت بیو + ورود شماره برای همه کاربران)',
+    railway_panel_maker: 'ربات پنل‌ساز رایگان Railway متصل به مخازن گیت‌هاب شما (برند شخصی)',
+    ai_superbot: 'ربات هوش مصنوعی پیشرفته رایگان با برند شخصی (چت + کد + ترجمه + OCR + ویس)',
     group_guard: 'ربات ضدلینک و مدیریت هوشمند گروه',
     auto_responder: 'ربات پاسخگوی خودکار کلمات کلیدی',
     vip_subscription: 'مدیریت اشتراک و فروش عضویت VIP',
@@ -349,6 +372,8 @@ export function resolveBotModePreset(mode: BotModeId) {
     channel_manager: { ...baseOff },
     channel_post_studio: { ...baseOff },
     telegram_self_bot: { ...baseOff, qr_enabled: true },
+    railway_panel_maker: { ...baseOff, qr_enabled: true },
+    ai_superbot: { ...baseOff, ai_chat_enabled: true, qr_enabled: true },
     group_guard: { ...baseOff },
     auto_responder: { ...baseOff },
     vip_subscription: { ...baseOff, vpn_enabled: true },
@@ -701,7 +726,9 @@ export async function applyChildBotTelegramBranding(params: {
     file_uploader: 'آپلودر فایل اختصاصی',
     channel_manager: 'مدیریت کانال تلگرام',
     channel_post_studio: 'مرکز فرماندهی و نشر شیشه‌ای | مجموعه پمپ نت محمد',
-    telegram_self_bot: 'ربات سلف پیشرفته | مجموعه پمپ نت محمد',
+    telegram_self_bot: 'سلف‌ساز رایگان و دائمی تلگرام',
+    railway_panel_maker: 'پنل‌ساز رایگان Railway با گیت‌هاب شما',
+    ai_superbot: 'ربات هوش مصنوعی پیشرفته رایگان',
     group_guard: 'ضدلینک و مدیریت گروه',
     auto_responder: 'پاسخگوی خودکار هوشمند',
     vip_subscription: 'مدیریت اشتراک VIP',
@@ -801,6 +828,15 @@ export async function applyChildBotTelegramBranding(params: {
         ...(params.botMode === 'channel_post_studio' || params.botMode === 'edu_course_channel'
           ? [{ command: 'studio', description: 'باز کردن مرکز فرماندهی و نشر شیشه‌ای' }]
           : []),
+        ...(params.botMode === 'railway_panel_maker'
+          ? [{ command: 'railway', description: 'ساخت پنل رایگان Railway از گیت‌هاب' }]
+          : []),
+        ...(params.botMode === 'ai_superbot'
+          ? [{ command: 'ai', description: 'شروع چت رایگان با هوش مصنوعی پیشرفته' }]
+          : []),
+        ...(params.botMode === 'telegram_self_bot'
+          ? [{ command: 'self', description: 'اتصال و مدیریت رایگان سلف‌بوت شخصی' }]
+          : []),
         ...(params.botMode === 'cloudflare_worker_ops'
           ? [{ command: 'site', description: 'دریافت لینک سایت کلودفلر و دامنه اختصاصی' }]
           : []),
@@ -834,8 +870,16 @@ interface WizardState {
     | 'master_cf_token'
     | 'master_cf_domain'
     | 'master_reply_msg'
-    | 'master_tpl_search';
+    | 'master_tpl_search'
+    | 'railway_token'
+    | 'rly_search'
+    | 'cloudbp_deploy'
+    | 'cloudbp_gen_host'
+    | 'self_phone'
+    | 'self_code'
+    | 'self_2fa';
   pendingToken?: string;
+  pendingPhone?: string;
   pendingBotInfo?: TelegramBotInfo;
   pendingShopName?: string;
   pendingDescription?: string;
@@ -848,6 +892,165 @@ interface WizardState {
 }
 
 const masterWizardState = new Map<string, WizardState>();
+const MASTER_RAILWAY_TPL = new Map<string, string>(); // key: tgUserId -> templateId or github repo
+const CHILD_RAILWAY_TPL = new Map<string, string>(); // key: `${botId}:${tgUserId}` -> templateId or github repo
+
+const RAILWAY_PAGE_SIZE = 24;
+
+async function buildRailwayProjectsPagePayload(
+  scope: 'master' | 'child',
+  requestedPage: number,
+  options?: { botShopName?: string; ownerBanner?: string }
+): Promise<{ text: string; reply_markup: { inline_keyboard: TgInlineButton[][] } }> {
+  const projects = await getMergedRailwayProjectsList();
+  const total = projects.length;
+  const totalPages = Math.max(1, Math.ceil(total / RAILWAY_PAGE_SIZE));
+  const safePage = Math.max(0, Math.min(totalPages - 1, Math.floor(requestedPage || 0)));
+  const startIdx = safePage * RAILWAY_PAGE_SIZE;
+  const slice = projects.slice(startIdx, startIdx + RAILWAY_PAGE_SIZE);
+  const endNum = startIdx + slice.length;
+  const prefix = scope === 'master' ? 'mmenu' : 'cmenu';
+  const palette: TgButtonStyle[] = ['success', 'primary', 'danger'];
+
+  const pageButtons: TgInlineButton[] = slice.map((proj, idx) => {
+    const rawKey = proj.templateId || proj.name;
+    const cbKey =
+      Buffer.byteLength(`${prefix}:rp:${rawKey}`, 'utf8') <= 62 ? rawKey : `gi:${proj.index}`;
+    return {
+      text: `${proj.icon} ${proj.index + 1}. ${proj.name}`.slice(0, 42),
+      callback_data: `${prefix}:rp:${cbKey}`,
+      style: proj.recommended ? 'success' : palette[idx % palette.length],
+    };
+  });
+
+  const rows: TgInlineButton[][] = [];
+  for (let i = 0; i < pageButtons.length; i += 2) {
+    rows.push(pageButtons.slice(i, i + 2));
+  }
+
+  if (totalPages > 1) {
+    const prevPage = (safePage - 1 + totalPages) % totalPages;
+    const nextPage = (safePage + 1) % totalPages;
+    rows.push([
+      { text: `◀️ صفحه ${prevPage + 1}`, callback_data: `${prefix}:rly_p:${prevPage}`, style: 'primary' },
+      { text: `📄 ${safePage + 1}/${totalPages} (${startIdx + 1}-${endNum} از ${total})`, callback_data: `${prefix}:rly_all`, style: 'success' },
+      { text: `صفحه ${nextPage + 1} ▶️`, callback_data: `${prefix}:rly_p:${nextPage}`, style: 'primary' },
+    ]);
+    if (totalPages > 2) {
+      rows.push([
+        { text: '⏮ صفحه اول (۱ تا ۲۴)', callback_data: `${prefix}:rly_p:0`, style: 'primary' },
+        { text: `⏭ صفحه آخر (تا #${total})`, callback_data: `${prefix}:rly_p:${totalPages - 1}`, style: 'danger' },
+      ]);
+    }
+  }
+
+  rows.push([
+    { text: `📋 لیست متنی کامل پروژه‌ها (۱ تا ${total})`, callback_data: `${prefix}:rly_all`, style: 'success' },
+    { text: '🔎 جستجو در پروژه‌ها', callback_data: `${prefix}:rly_search`, style: 'primary' },
+  ]);
+  rows.push([
+    { text: '☁️ دیپلوی پنل BPB کلودفلر', callback_data: `${prefix}:cloudbp_deploy`, style: 'primary' },
+    { text: '⚡ کانفیگ BPB / VLESS / WARP', callback_data: `${prefix}:cloudbp_gen`, style: 'success' },
+  ]);
+
+  if (scope === 'master') {
+    rows.push([{ text: '🤖 ساخت ربات پنل‌ساز اختصاصی با برند خودتان', callback_data: 'mcreate_mode:railway_panel_maker', style: 'success' }]);
+  }
+
+  rows.push([
+    { text: '🌐 دریافت توکن از Railway.com', url: RAILWAY_SITE_URL, style: 'primary' },
+    { text: '🐙 گیت‌هاب من', url: USER_GITHUB_PROFILE, style: 'primary' },
+  ]);
+  rows.push([{ text: '🏠 بازگشت به منوی اصلی', callback_data: `${prefix}:home`, style: 'danger' }]);
+
+  const titleLine =
+    scope === 'master'
+      ? '🚀 <b>دیپلوی پنل ضد‌بن روی Railway + پنل کلودفلر BPB</b>'
+      : `🚀 <b>ربات پنل‌ساز Railway و کلودفلر BPB «${options?.botShopName || 'پنل‌ساز'}»</b>`;
+
+  const text = [
+    ...(options?.ownerBanner ? [options.ownerBanner] : []),
+    titleLine,
+    '━━━━━━━━━━━━━━━━━━━━━━',
+    `🐙 کل پروژه‌های گیت‌هاب از اول تا آخر: <b>${total} پروژه</b>`,
+    `📑 نمایش مورد <b>#${startIdx + 1} تا #${endNum}</b> (صفحه <b>${safePage + 1}</b> از <b>${totalPages}</b>):`,
+    '🛡 دیپلوی ضد‌بن <b>Railway</b> + قابلیت‌های کامل <b>CloudBP / BPB</b> (دیپلوی Worker کلودفلر، لینک اشتراک، VLESS، Trojan، Fragment و WARP WireGuard).',
+    '',
+    '👇 روی دکمه شیشه‌ای رنگی هر پروژه بزنید یا ابزارهای CloudBP را اجرا کنید:',
+  ].join('\n');
+
+  return { text, reply_markup: { inline_keyboard: rows } };
+}
+
+function formatCloudBpBundleHtml(bundle: CloudBpBundleResult, brandTitle?: string): string {
+  return [
+    `⚡ <b>بسته کامل کانفیگ CloudBP / BPB${brandTitle ? ` — ${brandTitle}` : ''}</b>`,
+    '━━━━━━━━━━━━━━━━━━━━━━',
+    `🌐 هاست/SNI: <code>${bundle.host}</code>`,
+    `🧹 آی‌پی تمیز (Clean IP): <code>${bundle.cleanIp}</code>`,
+    `🔗 لینک سابسکریپشن (Sub): <code>${bundle.subUrl}</code>`,
+    '',
+    '🚀 <b>کانفیگ VLESS + WS + TLS (کپی با لمس):</b>',
+    `<pre>${bundle.vlessLink}</pre>`,
+    '',
+    '🛡 <b>کانفیگ Trojan + WS + TLS:</b>',
+    `<pre>${bundle.trojanLink}</pre>`,
+    '',
+    '🧩 <b>تنظیم Fragment ضدفیلتر:</b>',
+    `<code>${bundle.fragmentSummary}</code>`,
+    '',
+    '☁️ <b>کانفیگ اختصاصی Cloudflare WARP (WireGuard):</b>',
+    `<pre>${bundle.warpWireGuardConfig}</pre>`,
+  ].join('\n');
+}
+
+async function sendRailwayAllProjectsTextList(
+  botToken: string,
+  chatId: number | string,
+  scope: 'master' | 'child',
+  botShopName?: string
+): Promise<void> {
+  const projects = await getMergedRailwayProjectsList();
+  const prefix = scope === 'master' ? 'mmenu' : 'cmenu';
+  const lines = projects.map(
+    (p) => `${p.index + 1}. ${p.icon} <a href="${p.htmlUrl}">${p.name}</a>`
+  );
+  const chunks: string[] = [];
+  let buf = [
+    `📋 <b>لیست کامل پروژه‌های گیت‌هاب از اول تا آخر (${projects.length} پروژه)${botShopName ? ` — ${botShopName}` : ''}:</b>`,
+    '━━━━━━━━━━━━━━━━━━━━━━',
+  ].join('\n');
+
+  for (const line of lines) {
+    if (buf.length + line.length + 2 > 3600) {
+      chunks.push(buf);
+      buf = line;
+    } else {
+      buf += `\n${line}`;
+    }
+  }
+  if (buf) chunks.push(buf);
+
+  for (let i = 0; i < chunks.length; i += 1) {
+    const isLast = i === chunks.length - 1;
+    await telegramApi(botToken, 'sendMessage', {
+      chat_id: chatId,
+      text: chunks[i],
+      parse_mode: 'HTML',
+      disable_web_page_preview: true,
+      ...(isLast
+        ? {
+            reply_markup: {
+              inline_keyboard: [
+                [{ text: '🚀 بازگشت به دکمه‌های شیشه‌ای رنگی پروژه‌ها', callback_data: `${prefix}:rly_p:0`, style: 'success' }],
+                [{ text: '🏠 بازگشت به منوی اصلی', callback_data: `${prefix}:home`, style: 'danger' }],
+              ],
+            },
+          }
+        : {}),
+    });
+  }
+}
 const childCustomerStep = new Map<string, string>(); // key: `${botId}:${tgUserId}`
 const childCustomerDiscount = new Map<string, string>(); // active discount code for checkout
 const childAnonTarget = new Map<string, string>(); // key: `${botId}:${tgUserId}` -> target telegram_id
@@ -1830,12 +2033,14 @@ function buildTokenWizardInlineMarkup(_selectedMode?: BotModeId): { inline_keybo
 }
 
 const ALL_TEMPLATE_BUTTON_ITEMS: Array<{ mode: BotModeId; text: string; style: TgButtonStyle }> = [
-  { mode: 'vpn_shop', text: '📌 🛡 فروش VPN (پین اول)', style: 'success' },
-  { mode: 'channel_post_studio', text: '📌 👑 مرکز نشر شیشه‌ای پمپ‌نت (پین ۲)', style: 'primary' },
+  { mode: 'telegram_self_bot', text: '📌 ⚡ ساخت سلف‌ساز رایگان (برند شما)', style: 'success' },
+  { mode: 'railway_panel_maker', text: '📌 🚀 ساخت پنل‌ساز ریلوی (گیت‌هاب شما)', style: 'primary' },
+  { mode: 'ai_superbot', text: '📌 🤖 ساخت هوش مصنوعی پیشرفته رایگان', style: 'danger' },
+  { mode: 'vpn_shop', text: '📌 🛡 ساخت ربات فروش VPN', style: 'success' },
+  { mode: 'channel_post_studio', text: '👑 مرکز نشر شیشه‌ای پمپ‌نت', style: 'primary' },
   { mode: 'edu_course_channel', text: '📚 کانال آموزشی و دکمه‌دار', style: 'danger' },
   { mode: 'site_button_only', text: '🌐 ربات فقط دکمه سایت', style: 'primary' },
   { mode: 'cloudflare_worker_ops', text: '☁️ کلودفلر ورکر و دامنه', style: 'primary' },
-  { mode: 'telegram_self_bot', text: '⚡ سلف‌بات پمپ‌نت', style: 'danger' },
   { mode: 'proxy_bot', text: '🟢 بات پروکسی MTProto', style: 'success' },
   { mode: 'vip_proxy_hub', text: '💎 هاب پروکسی VIP', style: 'primary' },
   { mode: 'anti_filter_uploader', text: '🧱 ضدفیلتر + QR', style: 'primary' },
@@ -2198,10 +2403,50 @@ function getMasterGlassKeyboard(isSuperAdmin: boolean, lang: 'fa' | 'en' = 'fa')
   const masterMiniAppUrl = buildSiteUrl({ miniapp: 'master' });
   const rows: TgInlineButton[][] = [];
 
+  // 📌 Pinned Top User-Ownable Templates & GitHub/Railway Suite (100% Free, Zero Coins)
   if (canCreate) {
     rows.push([
       {
-        text: lang === 'en' ? '🤖 Create Bot (74 Core Templates)' : '🤖 ساخت ربات جدید (۷۴ قالب اصلی)',
+        text: lang === 'en' ? '📌 ⚡ Build Your Free Self-Bot Maker' : '📌 ⚡ ساخت ربات سلف‌ساز رایگان (برند شما)',
+        callback_data: 'mcreate_mode:telegram_self_bot',
+        style: 'success',
+      },
+      {
+        text: lang === 'en' ? '📌 🚀 Build Railway Panel Maker' : '📌 🚀 ساخت ربات پنل‌ساز ریلوی (گیت‌هاب)',
+        callback_data: 'mcreate_mode:railway_panel_maker',
+        style: 'primary',
+      },
+    ]);
+    rows.push([
+      {
+        text: lang === 'en' ? '📌 🤖 Build Advanced AI Bot' : '📌 🤖 ساخت ربات هوش مصنوعی پیشرفته',
+        callback_data: 'mcreate_mode:ai_superbot',
+        style: 'danger',
+      },
+      {
+        text: lang === 'en' ? '📌 🛡 Build VPN Shop Bot' : '📌 🛡 ساخت ربات فروش VPN',
+        callback_data: 'mcreate_mode:vpn_shop',
+        style: 'success',
+      },
+    ]);
+  }
+  rows.push([
+    {
+      text: lang === 'en' ? '🚀 Deploy Panel on Railway (GitHub)' : '🚀 دیپلوی پنل ریلوی (از گیت‌هاب من)',
+      callback_data: 'mmenu:railway',
+      style: 'primary',
+    },
+    {
+      text: lang === 'en' ? '🐙 Owner GitHub Panels' : '🐙 مخازن پنل در گیت‌هاب من',
+      url: USER_GITHUB_PROFILE,
+      style: 'success',
+    },
+  ]);
+
+  if (canCreate) {
+    rows.push([
+      {
+        text: lang === 'en' ? '🤖 All Core Templates' : '🤖 ساخت ربات جدید (کل قالب‌های اصلی)',
         callback_data: 'mmenu:templates:1',
         style: 'success',
       },
@@ -2220,12 +2465,7 @@ function getMasterGlassKeyboard(isSuperAdmin: boolean, lang: 'fa' | 'en' = 'fa')
     ]);
     rows.push([
       {
-        text: lang === 'en' ? '📌 🛡 VPN Shop (Pin 1)' : '📌 🛡 بات فروش VPN',
-        callback_data: 'mcreate_mode:vpn_shop',
-        style: 'success',
-      },
-      {
-        text: lang === 'en' ? '📌 👑 POMP NET Glass Hub (Pin 2)' : '📌 👑 مرکز نشر شیشه‌ای پمپ‌نت',
+        text: lang === 'en' ? '👑 POMP NET Glass Hub' : '👑 مرکز نشر شیشه‌ای پمپ‌نت',
         callback_data: 'mmenu:studio_direct',
         style: 'primary',
       },
@@ -2298,39 +2538,34 @@ function buildMasterWelcomeText(lang: 'fa' | 'en' = 'fa'): string {
 
   if (lang === 'en') {
     return [
-      '👑 <b>POMP NET MOHAMMAD · ULTIMATE BOT SYSTEM</b>',
+      `👑 <b>${BRAND_PLATFORM_NAME} · FREE BRANDED BOT BUILDER</b>`,
       '',
-      '💎 <b>Premium Glass Experience</b> — Build and manage up to 1,000 real Telegram bots with live backend engines.',
+      '💎 <b>100% Free &amp; Zero Coins</b> — Create your own Telegram bot with your @BotFather token and your own brand.',
       '',
-      '✨ <b>What you get:</b>',
-      '• 📌 <b>VPN Shop (Pinned #1):</b> 6 real VPN panels, auto-delivery &amp; free trial',
-      '• 📌 <b>POMP NET Glass Hub (Pinned #2):</b> Perpetual auto-repeat posts, colored buttons &amp; custom layouts',
-      '• 📚 <b>Full Catalog:</b> All 74 core templates + all 1,000 specialized bots directly inside Telegram',
-      '• ☁️ Free 24/7 hosting with Cloudflare Worker &amp; Web Dashboard',
-      '• 🎛 Complete colored glass management panel inside every bot',
+      '📌 <b>Pinned Starters You Can Build Under Your Own Brand:</b>',
+      '• ⚡ <b>Free Self-Bot Maker:</b> Every user logs in with phone + code + 2FA for free (Anti-Delete, Anti-Edit, Clock Bio, Dot Commands)',
+      '• 🚀 <b>Railway Panel Maker (Your GitHub):</b> Deploy stealth JinX-X4G / 3X-UI / Hiddify / Marzban panels directly from GitHub onto railway.com',
+      '• 🤖 <b>Advanced Free AI Bot:</b> Unlimited Gemini chat, coding, translator, summarizer, photo OCR &amp; prompt studio',
+      '• 🛡 <b>VPN Shop Bot &amp; 1,000+ Catalog:</b> Automated subscriptions, live panels &amp; glass menus',
       '',
-      '💡 Tap «<b>🤖 Create Bot</b>» or «<b>📚 Open Full 1,000 Bots Catalog</b>» below!',
-      '',
-      `🔔 <a href="${siteUrl}">Web Panel &amp; Mini App</a>   📑 <a href="${supportUrl}">Support (@NovaTunneli)</a>`,
+      `🔔 <a href="${siteUrl}">Web Panel</a>   🐙 <a href="${USER_GITHUB_PROFILE}">Owner GitHub Panels</a>   📑 <a href="${supportUrl}">Support</a>`,
     ].join('\n');
   }
 
   return [
-    '👑 <b>POMP NET MOHAMMAD · ربات‌ساز تمام‌شیشه‌ای پمپ نت</b>',
+    `👑 <b>${BRAND_PLATFORM_NAME} · ربات‌ساز رایگان با برند شخصی شما</b>`,
     '',
-    '⚡ <b>ULTIMATE BOT MANAGEMENT SYSTEM — 💎 Premium Glass Experience</b>',
-    '🤖 ربات تلگرام خودتان را بسازید و تا ۱,۰۰۰ ربات واقعی را بدون کدنویسی مدیریت کنید.',
+    '💎 <b>رایگانِ واقعی (بدون سکه و هزینه)</b> — توکن @BotFather خودتان را بدهید و هر رباتی را با اسم و برند خودتان بالا بیاورید.',
     '',
-    '✨ <b>امکانات فعال در کل مجموعه:</b>',
-    '• 📌 <b>پین اول:</b> بات فروش تخصصی VPN با ۶ پنل واقعی و تست آنی',
-    '• 📌 <b>پین دوم:</b> مرکز فرماندهی و نشر شیشه‌ای پمپ‌نت (تکرار همیشگی، دکمه رنگی شیشه‌ای و چیدمان خاص)',
-    '• 📚 <b>بانک کامل ربات‌ها:</b> ۷۴ قالب اصلی + تمام ۱,۰۰۰ ربات تخصصی زیر هم با دکمه‌های شیشه‌ای رنگی',
-    '• ☁️ میزبانی ۲۴/۷ رایگان، پنل کلودفلر ورکر و مینی‌اپ شیشه‌ای تمام‌رنگی',
-    '• 🎛 پنل مدیریت کامل داخل هر ربات با دکمه‌های شیشه‌ای رنگی',
+    '📌 <b>ربات‌های پین‌شده آماده ساخت برای همه:</b>',
+    '• ⚡ <b>ربات سلف‌ساز رایگان:</b> هر کاربر با شماره + کد + رمز دو‌مرحله‌ای سلف اختصاصی خودش را رایگان روشن می‌کند (ضدحذف، ضدویرایش، ساعت بیو، تایمرمدیا، دستورات نقطه‌ای)',
+    '• 🚀 <b>ربات پنل‌ساز Railway متصل به گیت‌هاب من:</b> کاربران توکن railway.com را می‌دهند و پنل‌های مخزن گیت‌هاب شما (JinX-X4G، 3X-UI، Hiddify، Marzban) را آنتی‌بن می‌سازند',
+    '• 🤖 <b>ربات هوش مصنوعی پیشرفته رایگان:</b> چت آزاد، کدنویسی، ترجمه، خلاصه‌سازی، استخراج متن تصویر (OCR) و کاور/پرامپت با Gemini بدون سکه',
+    '• 🛡 <b>ربات فروش VPN و کاتالوگ ۱,۰۰۰ ربات:</b> پنل شیشه‌ای تمام‌رنگی و میزبانی ۲۴/۷ رایگان',
     '',
-    '💡 روی «<b>ساخت ربات جدید</b>» یا «<b>باز کردن کاتالوگ کامل ۱,۰۰۰ ربات</b>» در پایین بزنید!',
+    '👇 از دکمه‌های پین‌شده زیر ربات اختصاصی خودتان را همین لحظه بسازید:',
     '',
-    `🔔 <a href="${siteUrl}">ورود به پنل وب و کلودفلر</a>   📑 <a href="${supportUrl}">پشتیبانی مستقیم (@NovaTunneli)</a>`,
+    `🔔 <a href="${siteUrl}">ورود به پنل وب</a>   🐙 <a href="${USER_GITHUB_PROFILE}">گیت‌هاب پنل‌های من</a>   📑 <a href="${supportUrl}">پشتیبانی</a>`,
   ].join('\n');
 }
 
@@ -2455,7 +2690,9 @@ export async function createChildFaoximaBot(params: {
     blueprint_specialist: blueprintInfo
       ? `🧩 به ربات تخصصی «${blueprintInfo.title}» (${params.shopName}) خوش آمدید!\n📂 دسته: ${blueprintInfo.categoryTitle}\n✨ ${blueprintInfo.desc}`
       : `🧩 به ربات تخصصی پیشرفته «${params.shopName}» خوش آمدید!`,
-    telegram_self_bot: `⚡ به ربات سلف پیشرفته «${params.shopName}» (مجموعه پمپ نت محمد) خوش آمدید!\n\n🛡 ضدحذف و ضدویرایش واقعی Business API، منشی خودکار، ساعت زنده بیو، دستورات نقطه‌ای (.ping .time .font .anim) و خروجی سلف شخصی در اختیار شماست:`,
+    telegram_self_bot: `⚡ به ربات سلف‌ساز رایگان «${params.shopName}» خوش آمدید!\n\n📱 هر کاربر می‌تواند به صورت کاملاً رایگان و بدون سکه با شماره + کد تایید سلف‌بوت شخصی خودش را روشن کند (ضدحذف، ضدویرایش، ذخیره تایمردار، ساعت بیو، منشی هوشمند و دستورات نقطه‌ای):`,
+    railway_panel_maker: `🚀 به ربات پنل‌ساز رایگان Railway «${params.shopName}» خوش آمدید!\n\n🐙 مخازن آماده پنل از گیت‌هاب (JinX-X4G، 3X-UI، Hiddify، Marzban) را انتخاب کنید، توکن railway.com بدهید و پنل ضد‌بن اختصاصی تحویل بگیرید:`,
+    ai_superbot: `🤖 به ربات هوش مصنوعی پیشرفته «${params.shopName}» خوش آمدید!\n\n💎 کاملاً رایگان و نامحدود — همین حالا سوال بپرسید، کد بخواهید، متن را ترجمه یا خلاصه کنید یا تصویر بفرستید تا با هوش مصنوعی تحلیل شود:`,
     vpn_shop: `🛡 به فروشگاه تخصصی «${params.shopName}» خوش آمدید!\n\n⚡️ خرید آنی اشتراک، دریافت سرویس تست، مشاهده حجم و تمدید خودکار فقط از منوی زیر:`,
     proxy_bot: `⚡ به ربات رسمی پروکسی «${params.shopName}» خوش آمدید!\n\n🚀 برای اتصال فوری به تلگرام بدون نیاز به فیلترشکن، از دکمه‌های پروکسی شیشه‌ای زیر استفاده کنید:`,
     vip_proxy_hub: `⚡ به هاب پروکسی پرسرعت VIP «${params.shopName}» خوش آمدید!\n\n🛡 پروکسی‌های اختصاصی MTProto و SOCKS5 آماده اتصال با یک کلیک:`,
@@ -2849,6 +3086,136 @@ export async function handleMasterBotUpdate(masterToken: string, update: Telegra
           text: buildMasterWelcomeText(userLang),
           parse_mode: 'HTML',
           reply_markup: getMasterGlassKeyboard(isSuperAdmin, userLang),
+        });
+        return;
+      }
+
+      if (
+        sub === 'railway' ||
+        sub.startsWith('railway_pick:') ||
+        sub.startsWith('rp:') ||
+        sub.startsWith('rly_p:') ||
+        sub === 'rly_all' ||
+        sub === 'rly_search' ||
+        sub === 'cloudbp_deploy' ||
+        sub === 'cloudbp_gen'
+      ) {
+        if (sub === 'rly_all') {
+          await sendRailwayAllProjectsTextList(masterToken, chatId, 'master');
+          return;
+        }
+        if (sub === 'rly_search') {
+          masterWizardState.set(tgKey, { step: 'rly_search' });
+          await sendOrEditMasterMessage(masterToken, chatId, cbMsgId, {
+            text: '🔎 <b>جستجو در تمام پروژه‌های گیت‌هاب</b>\n\nنام یا بخشی از نام پروژه را بفرستید (مثال: <code>3x-ui</code> یا <code>bpb</code> یا <code>hiddify</code>):',
+            parse_mode: 'HTML',
+            reply_markup: {
+              inline_keyboard: [[{ text: '🔙 بازگشت به لیست پروژه‌ها', callback_data: 'mmenu:railway', style: 'danger' }]],
+            },
+          });
+          return;
+        }
+        if (sub === 'cloudbp_gen') {
+          const instantBundle = generateInstantCloudBpBundle({});
+          masterWizardState.set(tgKey, { step: 'cloudbp_gen_host' });
+          await sendOrEditMasterMessage(masterToken, chatId, cbMsgId, {
+            text: [
+              formatCloudBpBundleHtml(instantBundle, BRAND_PLATFORM_NAME),
+              '',
+              '━━━━━━━━━━━━━━━━━━━━━━',
+              '💡 <i>اگر دامنه Worker یا Clean IP اختصاصی خودتان را دارید، الان ارسال کنید (مثال: <code>my-bpb.user.workers.dev 162.159.192.1</code>) تا کانفیگ جدید برایتان ساخته شود.</i>',
+            ].join('\n'),
+            parse_mode: 'HTML',
+            reply_markup: {
+              inline_keyboard: [
+                [{ text: '🔄 تولید بسته جدید با UUID تازه', callback_data: 'mmenu:cloudbp_gen', style: 'success' }],
+                [{ text: '☁️ دیپلوی ورکر BPB روی کلودفلر', callback_data: 'mmenu:cloudbp_deploy', style: 'primary' }],
+                [{ text: '🔙 بازگشت به پروژه‌های ریلوی', callback_data: 'mmenu:railway', style: 'danger' }],
+              ],
+            },
+          });
+          return;
+        }
+        if (sub === 'cloudbp_deploy') {
+          masterWizardState.set(tgKey, { step: 'cloudbp_deploy' });
+          await sendOrEditMasterMessage(masterToken, chatId, cbMsgId, {
+            text: [
+              '☁️ <b>دیپلوی واقعی پنل CloudBP / BPB روی Cloudflare Workers</b>',
+              '━━━━━━━━━━━━━━━━━━━━━━',
+              'مقادیر <b>Account ID</b> و <b>API Token</b> کلودفلر خود را در یک خط و با فاصله بفرستید (نام ورکر و Clean IP اختیاری است):',
+              '',
+              '<code>ACCOUNT_ID API_TOKEN [worker-name] [clean-ip]</code>',
+              '',
+              '🔒 <i>پیام حاوی توکن شما بلافاصله پس از دریافت پاک می‌شود و هرگز ذخیره نمی‌گردد.</i>',
+            ].join('\n'),
+            parse_mode: 'HTML',
+            reply_markup: {
+              inline_keyboard: [
+                [{ text: '⚡ فقط ساخت فوری کانفیگ BPB/WARP', callback_data: 'mmenu:cloudbp_gen', style: 'success' }],
+                [{ text: '🔙 بازگشت به پروژه‌های ریلوی', callback_data: 'mmenu:railway', style: 'danger' }],
+              ],
+            },
+          });
+          return;
+        }
+        if (sub.startsWith('railway_pick:') || sub.startsWith('rp:')) {
+          const pickedRaw = sub.startsWith('rp:') ? sub.slice(3) : sub.slice(13);
+          const { resolvedId, displayTitle, repoUrl } = await resolveRailwayProjectPick(pickedRaw);
+          MASTER_RAILWAY_TPL.set(tgKey, resolvedId);
+          masterWizardState.set(tgKey, { step: 'railway_token' });
+          await sendOrEditMasterMessage(masterToken, chatId, cbMsgId, {
+            text: [
+              `🚀 <b>پروژه انتخابی آماده دیپلوی روی Railway: ${displayTitle}</b>`,
+              `🐙 مخزن گیت‌هاب: <code>${repoUrl}</code>`,
+              '🛡 <i>حالت استتار ضد‌بن (Edge Gateway + پورت ۲۰۵۳ + مسیر تصادفی) فعال است.</i>',
+              '━━━━━━━━━━━━━━━━━━━━━━',
+              '🔑 حالا <b>توکن API اکانت Railway</b> خود را همین‌جا ارسال کنید تا بلافاصله دیپلوی شود (پیام شما برای امنیت حذف می‌شود):',
+              '<i>(وارد سایت railway.com شوید > Account Settings > Tokens)</i>',
+            ].join('\n'),
+            parse_mode: 'HTML',
+            reply_markup: {
+              inline_keyboard: [
+                [{ text: '🌐 دریافت توکن از Railway.com', url: RAILWAY_SITE_URL, style: 'primary' }],
+                [{ text: '🐙 مشاهده سورس پروژه در گیت‌هاب', url: repoUrl, style: 'success' }],
+                [{ text: '🔙 تغییر پروژه گیت‌هاب', callback_data: 'mmenu:railway', style: 'primary' }],
+                [{ text: '🏠 بازگشت به منوی اصلی', callback_data: 'mmenu:home', style: 'danger' }],
+              ],
+            },
+          });
+          return;
+        }
+
+        const pageIdx = sub.startsWith('rly_p:') ? Number.parseInt(sub.slice(6), 10) || 0 : 0;
+        const payload = await buildRailwayProjectsPagePayload('master', pageIdx);
+        MASTER_RAILWAY_TPL.set(tgKey, MASTER_RAILWAY_TPL.get(tgKey) || 'user_jinx_x4g');
+        masterWizardState.set(tgKey, { step: 'railway_token' });
+        await sendOrEditMasterMessage(masterToken, chatId, cbMsgId, {
+          text: payload.text,
+          parse_mode: 'HTML',
+          reply_markup: payload.reply_markup,
+        });
+        return;
+      }
+
+      if (sub === 'self') {
+        await sendOrEditMasterMessage(masterToken, chatId, cbMsgId, {
+          text: [
+            '⚡ <b>ساخت ربات سلف‌ساز رایگان با برند شخصی شما</b>',
+            '━━━━━━━━━━━━━━━━━━━━━━',
+            '💎 با انتخاب این قالب، ربات سلف‌ساز اختصاصی خودتان را با توکن @BotFather می‌سازید:',
+            '• ✅ ۱۰۰٪ رایگان برای همه کاربران بدون نیاز به سکه',
+            '• 📱 ورود مستقیم هر کاربر با شماره + کد تایید + رمز دو‌مرحله‌ای روی سشن ایزوله خودش',
+            '• 🛡 ضدحذف، ضدویرایش، ذخیره تایمردار، ساعت بیو و اسم، منشی AI و دستورات نقطه‌ای',
+            '',
+            '👇 همین حالا دکمه زیر را بزنید تا ربات خودتان ساخته شود:',
+          ].join('\n'),
+          parse_mode: 'HTML',
+          reply_markup: {
+            inline_keyboard: [
+              [{ text: '⚡ ساخت ربات سلف‌ساز رایگان با برند من', callback_data: 'mcreate_mode:telegram_self_bot', style: 'success' }],
+              [{ text: '🏠 بازگشت به منوی اصلی', callback_data: 'mmenu:home', style: 'danger' }],
+            ],
+          },
         });
         return;
       }
@@ -4809,6 +5176,23 @@ export async function handleMasterBotUpdate(masterToken: string, update: Telegra
   }
 
   if (
+    text === '/railway' ||
+    text === '🚀 دیپلوی پنل ریلوی' ||
+    text === '🚀 ساخت پنل رایگان ریلوی'
+  ) {
+    const payload = await buildRailwayProjectsPagePayload('master', 0);
+    MASTER_RAILWAY_TPL.set(tgKey, MASTER_RAILWAY_TPL.get(tgKey) || 'user_jinx_x4g');
+    masterWizardState.set(tgKey, { step: 'railway_token' });
+    await telegramApi(masterToken, 'sendMessage', {
+      chat_id: chatId,
+      text: payload.text,
+      parse_mode: 'HTML',
+      reply_markup: payload.reply_markup,
+    });
+    return;
+  }
+
+  if (
     text === '/create' ||
     text === '🚀 ساخت ربات جدید (رایگان)' ||
     text === '🚀 ساخت ربات رایگان'
@@ -4988,6 +5372,239 @@ export async function handleMasterBotUpdate(masterToken: string, update: Telegra
   }
 
   const wiz = masterWizardState.get(tgKey) || { step: 'idle' };
+
+  if (wiz.step === 'rly_search') {
+    const q = (text || '').trim().toLowerCase();
+    const allProjs = await getMergedRailwayProjectsList();
+    const matches = allProjs.filter(
+      (p) => p.name.toLowerCase().includes(q) || p.fullName.toLowerCase().includes(q) || p.description.toLowerCase().includes(q)
+    );
+    if (matches.length === 0) {
+      await telegramApi(masterToken, 'sendMessage', {
+        chat_id: chatId,
+        text: `❌ پروژه‌ای با عبارت «<b>${text}</b>» پیدا نشد. عبارت دیگری بفرستید یا برگردید:`,
+        parse_mode: 'HTML',
+        reply_markup: { inline_keyboard: [[{ text: '🔙 بازگشت به کل پروژه‌ها', callback_data: 'mmenu:railway', style: 'danger' }]] },
+      });
+      return;
+    }
+    masterWizardState.set(tgKey, { step: 'idle' });
+    const palette: TgButtonStyle[] = ['success', 'primary', 'danger'];
+    const btns = matches.slice(0, 20).map((p, idx) => ({
+      text: `${p.icon} ${p.index + 1}. ${p.name}`.slice(0, 42),
+      callback_data: `mmenu:rp:gi:${p.index}`,
+      style: palette[idx % palette.length],
+    }));
+    const rows: TgInlineButton[][] = [];
+    for (let i = 0; i < btns.length; i += 2) rows.push(btns.slice(i, i + 2));
+    rows.push([{ text: '🔙 لیست کامل همه پروژه‌ها', callback_data: 'mmenu:railway', style: 'danger' }]);
+    await telegramApi(masterToken, 'sendMessage', {
+      chat_id: chatId,
+      text: `🔎 <b>نتایج جستجو (${matches.length} پروژه یافت شد):</b>\n👇 برای دیپلوی روی Railway روی پروژه مورد نظر بزنید:`,
+      parse_mode: 'HTML',
+      reply_markup: { inline_keyboard: rows },
+    });
+    return;
+  }
+
+  if (wiz.step === 'cloudbp_gen_host') {
+    const [hostArg, cleanIpArg] = (text || '').trim().split(/\s+/);
+    const bundle = generateInstantCloudBpBundle({
+      workerHostOrDomain: hostArg,
+      cleanIp: cleanIpArg,
+    });
+    masterWizardState.set(tgKey, { step: 'idle' });
+    await telegramApi(masterToken, 'sendMessage', {
+      chat_id: chatId,
+      text: formatCloudBpBundleHtml(bundle, BRAND_PLATFORM_NAME),
+      parse_mode: 'HTML',
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: '🔄 تولید بسته جدید با UUID تازه', callback_data: 'mmenu:cloudbp_gen', style: 'success' }],
+          [{ text: '☁️ دیپلوی ورکر BPB روی کلودفلر', callback_data: 'mmenu:cloudbp_deploy', style: 'primary' }],
+          [{ text: '🏠 بازگشت به منوی اصلی', callback_data: 'mmenu:home', style: 'danger' }],
+        ],
+      },
+    });
+    return;
+  }
+
+  if (wiz.step === 'cloudbp_deploy') {
+    void telegramApi(masterToken, 'deleteMessage', { chat_id: chatId, message_id: msg.message_id });
+    const parts = (text || '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length < 2) {
+      await telegramApi(masterToken, 'sendMessage', {
+        chat_id: chatId,
+        text: '❌ لطفاً <code>ACCOUNT_ID</code> و <code>API_TOKEN</code> کلودفلر را با فاصله بفرستید (مثال: <code>a1b2... token_xyz my-bpb 162.159.192.1</code>):',
+        parse_mode: 'HTML',
+      });
+      return;
+    }
+    const waitMsg = await telegramApi<{ message_id: number }>(masterToken, 'sendMessage', {
+      chat_id: chatId,
+      text: '⏳ <b>در حال دیپلوی واقعی پنل CloudBP / BPB روی Cloudflare Workers...</b>',
+      parse_mode: 'HTML',
+    });
+    const res = await deployRealCloudBpWorkerPanel({
+      accountId: parts[0],
+      apiToken: parts[1],
+      workerName: parts[2],
+      cleanIp: parts[3],
+    });
+    if (waitMsg.ok && waitMsg.result?.message_id) {
+      void telegramApi(masterToken, 'deleteMessage', { chat_id: chatId, message_id: waitMsg.result.message_id });
+    }
+    masterWizardState.set(tgKey, { step: 'idle' });
+    if (!res.ok || !res.bundle) {
+      await telegramApi(masterToken, 'sendMessage', {
+        chat_id: chatId,
+        text: `❌ <b>خطا در دیپلوی ورکر کلودفلر:</b>\n${res.error || 'اطلاعات کلودفلر را بررسی کنید.'}`,
+        parse_mode: 'HTML',
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: '🔄 تلاش مجدد دیپلوی BPB', callback_data: 'mmenu:cloudbp_deploy', style: 'success' }],
+            [{ text: '🏠 منوی اصلی', callback_data: 'mmenu:home', style: 'danger' }],
+          ],
+        },
+      });
+      return;
+    }
+    await telegramApi(masterToken, 'sendMessage', {
+      chat_id: chatId,
+      text: [
+        '🎉 <b>پنل CloudBP / BPB با موفقیت روی کلودفلر دیپلوی شد!</b>',
+        '━━━━━━━━━━━━━━━━━━━━━━',
+        `🎛 آدرس پنل مدیریت: <code>${res.panelUrl}</code>`,
+        `🔑 رمز پنل: <code>${res.panelPassword}</code>`,
+        '',
+        formatCloudBpBundleHtml(res.bundle, BRAND_PLATFORM_NAME),
+      ].join('\n'),
+      parse_mode: 'HTML',
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: '🎛 باز کردن پنل وب BPB', url: res.panelUrl || RAILWAY_SITE_URL, style: 'success' }],
+          [{ text: '🚀 پروژه‌های Railway', callback_data: 'mmenu:railway', style: 'primary' }],
+          [{ text: '🏠 بازگشت به منوی اصلی', callback_data: 'mmenu:home', style: 'danger' }],
+        ],
+      },
+    });
+    return;
+  }
+
+  if (wiz.step === 'railway_token') {
+    void telegramApi(masterToken, 'deleteMessage', { chat_id: chatId, message_id: msg.message_id });
+    const cleanToken = (text || '').trim();
+    if (!cleanToken || cleanToken.length < 8) {
+      await telegramApi(masterToken, 'sendMessage', {
+        chat_id: chatId,
+        text: '❌ توکن وارد شده نامعتبر است. لطفاً توکن API اکانت Railway را به درستی وارد کنید.',
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: '🌐 دریافت توکن از Railway.com', url: RAILWAY_SITE_URL, style: 'primary' }],
+            [{ text: '🏠 بازگشت به منو', callback_data: 'mmenu:home', style: 'danger' }],
+          ],
+        },
+      });
+      return;
+    }
+
+    const pickedTplOrRepo = MASTER_RAILWAY_TPL.get(tgKey) || 'user_jinx_x4g';
+    const isCustomRepo = pickedTplOrRepo.includes('/');
+
+    const waitMsg = await telegramApi<{ message_id: number }>(masterToken, 'sendMessage', {
+      chat_id: chatId,
+      text: `⏳ <b>در حال اعتبارسنجی توکن Railway و دیپلوی پروژه (${pickedTplOrRepo}) در حالت ضد‌بن (Stealth)...</b>\nلطفاً چند ثانیه شکیبا باشید.`,
+      parse_mode: 'HTML',
+    });
+
+    const deployRes = await deployAntiBan3xUiPanel({
+      token: cleanToken,
+      templateId: isCustomRepo ? undefined : pickedTplOrRepo,
+      customGithubRepo: isCustomRepo ? pickedTplOrRepo : undefined,
+    });
+
+    if (waitMsg.ok && waitMsg.result?.message_id) {
+      void telegramApi(masterToken, 'deleteMessage', { chat_id: chatId, message_id: waitMsg.result.message_id });
+    }
+
+    if (!deployRes.ok) {
+      masterWizardState.set(tgKey, { step: 'idle' });
+      await telegramApi(masterToken, 'sendMessage', {
+        chat_id: chatId,
+        text: [
+          '❌ <b>خطا در ساخت پنل روی Railway:</b>',
+          deployRes.error || 'ارتباط با سرورهای ریلوی ناموفق بود.',
+          '',
+          '💡 لطفاً مطمئن شوید توکن API را از بخش Account Settings > Tokens دریافت کرده‌اید.',
+        ].join('\n'),
+        parse_mode: 'HTML',
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: '🔄 انتخاب پروژه و تلاش مجدد', callback_data: 'mmenu:railway', style: 'success' }],
+            [{ text: '🌐 سایت Railway.com', url: RAILWAY_SITE_URL, style: 'primary' }],
+            [{ text: '🏠 بازگشت به منو', callback_data: 'mmenu:home', style: 'danger' }],
+          ],
+        },
+      });
+      return;
+    }
+
+    masterWizardState.set(tgKey, { step: 'idle' });
+
+    // Auto-attach to user's first bot if they have one
+    const userBot = db.prepare(`SELECT id, bot_username FROM bots WHERE owner_user_id = ? ORDER BY created_at DESC LIMIT 1`).get(user.id) as { id: string; bot_username: string } | undefined;
+    if (userBot && deployRes.panelUrl) {
+      const panelId = crypto.randomUUID();
+      const now = new Date().toISOString();
+      db.prepare(`
+        INSERT INTO bot_panels (
+          id, bot_id, owner_user_id, code_panel, name_panel, panel_type, url_panel,
+          username_panel, secret_encrypted, auth_mode, inbound_id, status,
+          last_check_status, last_check_message, last_checked_at, created_at
+        ) VALUES (?, ?, ?, ?, ?, 'xui', ?, ?, ?, 'password', '1', 'active', 'ok', 'متصل شده از طریق دیپلوی خودکار ریلوی', ?, ?)
+      `).run(
+        panelId,
+        userBot.id,
+        user.id,
+        `railway_${crypto.randomBytes(3).toString('hex')}`,
+        `پنل ریلوی (${deployRes.templateName || 'GitHub'})`,
+        deployRes.panelUrl,
+        deployRes.adminUsername || 'admin',
+        encryptSecret(deployRes.adminPassword || ''),
+        now,
+        now
+      );
+    }
+
+    await telegramApi(masterToken, 'sendMessage', {
+      chat_id: chatId,
+      text: [
+        `🎉 <b>پروژه «${deployRes.templateName || pickedTplOrRepo}» با موفقیت روی Railway دیپلوی شد!</b>`,
+        '━━━━━━━━━━━━━━━━━━━━━━',
+        `🌐 آدرس پنل: <code>${deployRes.panelUrl}</code>`,
+        `👤 نام کاربری: <code>${deployRes.adminUsername}</code>`,
+        `🔑 رمز عبور: <code>${deployRes.adminPassword}</code>`,
+        `🛡 مسیر استتار: <code>${deployRes.stealthPath}</code>`,
+        '',
+        '🛡 <b>تنظیمات ضد‌بن (Anti-Ban):</b>',
+        '• سرویس با نام «Edge Gateway» جهت جلوگیری از شناسایی ایجاد شد.',
+        '• پورت وب ۲۰۵۳ و استتار Reality فعال است.',
+        ...(userBot ? [`✅ <b>این پنل به طور خودکار به ربات @${userBot.bot_username} شما متصل شد!</b>`] : []),
+        '',
+        `🐙 سورس متصل به گیت‌هاب: <a href="${deployRes.githubSourceUrl || USER_GITHUB_PROFILE}">${deployRes.githubSourceUrl || USER_GITHUB_PROFILE}</a>`,
+      ].join('\n'),
+      parse_mode: 'HTML',
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: '🚀 ورود مستقیم به پنل', url: deployRes.panelUrl || RAILWAY_SITE_URL, style: 'success' }],
+          [{ text: '📊 داشبورد پروژه در Railway', url: deployRes.railwayDashboardUrl || RAILWAY_SITE_URL, style: 'primary' }],
+          [{ text: '🐙 گیت‌هاب پروژه‌های من', url: deployRes.githubSourceUrl || USER_GITHUB_PROFILE, style: 'primary' }],
+          [{ text: '🏠 بازگشت به منوی اصلی', callback_data: 'mmenu:home', style: 'danger' }],
+        ],
+      },
+    });
+    return;
+  }
 
   if (wiz.step !== 'create_token' && looksLikeTelegramToken(text)) {
     if (!isPublicBotCreationAllowed(isSuperAdmin)) {
@@ -5672,7 +6289,7 @@ export function resolveEffectiveBotFlags(settings: Record<string, unknown> = {})
       allowBuilderPromo: false,
     };
   }
-  if (botMode === 'telegram_self_bot' || botMode === 'url_downloader_pro') {
+  if (botMode === 'telegram_self_bot' || botMode === 'railway_panel_maker' || botMode === 'url_downloader_pro') {
     return {
       botMode,
       siteButtonOnly: false,
@@ -5683,6 +6300,21 @@ export function resolveEffectiveBotFlags(settings: Record<string, unknown> = {})
       gamesOn: false,
       anonOn: false,
       aiOn: false,
+      qrOn: typeof settings.qr_enabled === 'boolean' ? settings.qr_enabled : true,
+      allowBuilderPromo: false,
+    };
+  }
+  if (botMode === 'ai_superbot') {
+    return {
+      botMode,
+      siteButtonOnly: false,
+      vpnOn: false,
+      isVpnMode: false,
+      testOn: false,
+      proxyOn: false,
+      gamesOn: false,
+      anonOn: false,
+      aiOn: true,
       qrOn: typeof settings.qr_enabled === 'boolean' ? settings.qr_enabled : true,
       allowBuilderPromo: false,
     };
@@ -5827,22 +6459,33 @@ function getChildReplyHomeKeyboard(isAdmin: boolean, settings: Record<string, un
       { text: '👑 قالب ۸ دکمه رنگی پمپ‌نت', style: 'success' },
     ]);
   } else if (botMode === 'telegram_self_bot') {
-    if (isAdmin) {
-      rows.push([
-        { text: '📱 اتصال سلف دائمی (شماره + کد)', style: 'success' },
-        { text: '⚡ پنل سلف و دستورات', style: 'danger' },
-      ]);
-      rows.push([
-        { text: '🕰 ساعت زنده و فونت اسم', style: 'primary' },
-        { text: '🛡 اتصال Business API (واقعی)', style: 'primary' },
-      ]);
-      rows.push([{ text: '📜 دریافت اسکریپت سلف پایتون', style: 'success' }]);
-    } else {
-      rows.push([
-        { text: '⚡ پنل سلف و دستورات', style: 'danger' },
-        { text: '🕰 ساعت زنده و فونت اسم', style: 'success' },
-      ]);
-    }
+    rows.push([
+      { text: '📱 اتصال سلف دائمی (شماره + کد)', style: 'success' },
+      { text: '⚡ پنل سلف و دستورات', style: 'danger' },
+    ]);
+    rows.push([
+      { text: '🕰 ساعت زنده و فونت اسم', style: 'primary' },
+      { text: '🛡 اتصال Business API (واقعی)', style: 'primary' },
+    ]);
+    rows.push([{ text: '📜 دریافت اسکریپت سلف پایتون', style: 'success' }]);
+  } else if (botMode === 'railway_panel_maker') {
+    rows.push([
+      { text: '🚀 پروژه‌های گیت‌هاب (دیپلوی ریلوی)', style: 'success' },
+      { text: '🔑 ثبت توکن Railway و ساخت پنل', style: 'primary' },
+    ]);
+    rows.push([
+      { text: '☁️ دیپلوی پنل BPB کلودفلر', style: 'primary' },
+      { text: '⚡ ساخت فوری کانفیگ BPB/WARP', style: 'success' },
+    ]);
+  } else if (botMode === 'ai_superbot') {
+    rows.push([
+      { text: '💬 چت آزاد هوش مصنوعی', style: 'success' },
+      { text: '💻 کدنویسی و دیباگ', style: 'primary' },
+    ]);
+    rows.push([
+      { text: '🌍 مترجم و بازنویسی متن', style: 'primary' },
+      { text: '📑 خلاصه‌ساز و نکات کلیدی', style: 'danger' },
+    ]);
   } else if (botMode === 'ai_image_prompt') {
     rows.push([
       { text: '🎨 استودیو طرح و کاور', style: 'success' },
@@ -6273,10 +6916,8 @@ function getChildGlassMainKeyboard(
       rows.push([{ text: '👑 مشاهده مرکز نشر POMP NET', callback_data: 'cmenu:studio_home', style: 'primary' }]);
     }
   } else if (botMode === 'telegram_self_bot') {
-    if (isAdmin) {
-      rows.push([{ text: '📱 اتصال سلف دائمی با شماره و کد تایید', callback_data: 'cmenu:self_connect_phone', style: 'success' }]);
-    }
-    rows.push([{ text: '⚡ مرکز کنترل سلف پمپ‌نت (Self-Bot)', callback_data: 'cmenu:self_panel', style: 'danger' }]);
+    rows.push([{ text: '📱 اتصال سلف رایگان با شماره + کد تایید', callback_data: 'cmenu:self_connect_phone', style: 'success' }]);
+    rows.push([{ text: '⚡ مرکز کنترل سلف‌بوت (تنظیمات اختصاصی شما)', callback_data: 'cmenu:self_panel', style: 'danger' }]);
     rows.push([
       { text: '🏓 پینگ و وضعیت سرور', callback_data: 'cmenu:self_cmd:ping', style: 'success' },
       { text: '🕰 ساعت زنده + فونت اسم', callback_data: 'cmenu:self_cmd:time', style: 'primary' },
@@ -6285,12 +6926,46 @@ function getChildGlassMainKeyboard(
       { text: '✨ زیباسازی فونت و نام', callback_data: 'cmenu:self_cmd:font', style: 'primary' },
       { text: '🎬 انیمیشن و دستورات نقطه‌ای', callback_data: 'cmenu:self_cmd:help', style: 'danger' },
     ]);
-    if (isAdmin) {
-      rows.push([
-        { text: '🛡 اتصال Business API (ضدحذف واقعی)', callback_data: 'cmenu:self_business_guide', style: 'primary' },
-        { text: '📜 دریافت سلف پایتون Pyrogram', callback_data: 'cmenu:self_script', style: 'success' },
-      ]);
+    rows.push([
+      { text: '🛡 اتصال Business API (ضدحذف واقعی)', callback_data: 'cmenu:self_business_guide', style: 'primary' },
+      { text: '📜 دریافت سلف پایتون Pyrogram', callback_data: 'cmenu:self_script', style: 'success' },
+    ]);
+  } else if (botMode === 'railway_panel_maker') {
+    rows.push([
+      { text: '🚀 لیست کامل پروژه‌های گیت‌هاب (دکمه شیشه‌ای رنگی)', callback_data: 'cmenu:rly_repos', style: 'success' },
+    ]);
+    rows.push([
+      { text: '☁️ پنل BPB کلودفلر (دیپلوی Worker)', callback_data: 'cmenu:cloudbp_deploy', style: 'primary' },
+      { text: '⚡ کانفیگ BPB / VLESS / WARP', callback_data: 'cmenu:cloudbp_gen', style: 'success' },
+    ]);
+    rows.push([{ text: '🔎 جستجو در ۷۵+ مخزن گیت‌هاب', callback_data: 'cmenu:rly_search', style: 'primary' }]);
+    const rlyPalette: TgButtonStyle[] = ['success', 'primary', 'danger'];
+    const rlyButtons = RAILWAY_DEPLOY_TEMPLATES.map((t, idx) => ({
+      text: `${t.icon} ${t.repoName}`.slice(0, 32),
+      callback_data: `cmenu:rp:${t.id}`,
+      style: rlyPalette[idx % rlyPalette.length],
+    }));
+    for (let i = 0; i < rlyButtons.length; i += 2) {
+      rows.push(rlyButtons.slice(i, i + 2));
     }
+    rows.push([
+      { text: '🌐 دریافت توکن از Railway.com', url: RAILWAY_SITE_URL, style: 'primary' },
+      { text: '🐙 مخازن گیت‌هاب سازنده', url: USER_GITHUB_PROFILE, style: 'danger' },
+    ]);
+  } else if (botMode === 'ai_superbot') {
+    rows.push([{ text: '💬 شروع چت آزاد با هوش مصنوعی (رایگان)', callback_data: 'cmenu:ai', style: 'success' }]);
+    rows.push([
+      { text: '💻 کدنویسی و دیباگ', callback_data: 'cmenu:ai_tool:coder_debug', style: 'primary' },
+      { text: '🌍 مترجم و ویراستار', callback_data: 'cmenu:trans:free', style: 'danger' },
+    ]);
+    rows.push([
+      { text: '📑 خلاصه‌ساز مقاله', callback_data: 'cmenu:ai_tool:sum_brief', style: 'success' },
+      { text: '✍️ نویسنده و کپشن', callback_data: 'cmenu:ai_tool:writer_caption', style: 'primary' },
+    ]);
+    rows.push([
+      { text: '🎨 پرامپت تصویرسازی', callback_data: 'cmenu:ai_tool:img_prompt', style: 'danger' },
+      { text: '👁 استخراج متن از عکس (OCR)', callback_data: 'cmenu:ocr_prompt', style: 'success' },
+    ]);
   } else if (botMode === 'ai_image_prompt') {
     rows.push([
       { text: '🎨 استودیو طرح و کاور', callback_data: 'cmenu:prompt_samples', style: 'success' },
@@ -8881,7 +9556,9 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
       }
       if (effFlags.proxyOn) manageRow.push({ text: '⚡ مدیریت پروکسی‌ها', callback_data: 'adm_hub:proxies', style: 'success' });
       if (botMode === 'channel_post_studio') manageRow.push({ text: '👑 مرکز نشر شیشه‌ای', callback_data: 'cmenu:studio_home', style: 'success' });
-      if (botMode === 'telegram_self_bot') manageRow.push({ text: '⚡ کنترل سلف‌بات پمپ‌نت', callback_data: 'cmenu:self_panel', style: 'danger' });
+      if (botMode === 'telegram_self_bot') manageRow.push({ text: '⚡ کنترل سلف‌بات رایگان', callback_data: 'cmenu:self_panel', style: 'danger' });
+      if (botMode === 'railway_panel_maker') manageRow.push({ text: '🚀 پروژه‌های گیت‌هاب ریلوی', callback_data: 'cmenu:rly_repos', style: 'success' });
+      if (botMode === 'ai_superbot') manageRow.push({ text: '🤖 ابزارهای هوش مصنوعی', callback_data: 'cmenu:ai', style: 'primary' });
       if (botMode === 'event_rsvp_ticket') manageRow.push({ text: '➕ افزودن رویداد جدید', callback_data: 'cmenu:event_add', style: 'success' });
       if (botMode === 'file_uploader') manageRow.push({ text: '📤 آپلود فایل جدید', callback_data: 'cmenu:file_upload', style: 'success' });
       if (botMode === 'channel_manager') manageRow.push({ text: '📣 ارسال پست به کانال', callback_data: 'cmenu:post_channel', style: 'success' });
@@ -10066,6 +10743,20 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
           bot.status !== 'active' && isAdmin
             ? '🔴 <i>توجه: ربات در حال حاضر برای کاربران عادی خاموش است — شما به عنوان مالک/ادمین دسترسی کامل دارید.</i>\n\n'
             : '';
+        if (botMode === 'railway_panel_maker') {
+          const rlyPayload = await buildRailwayProjectsPagePayload('child', 0, {
+            botShopName: bot.shop_name,
+            ownerBanner,
+          });
+          await telegramApi(token, 'sendMessage', {
+            chat_id: chatId,
+            text: rlyPayload.text,
+            parse_mode: 'HTML',
+            disable_web_page_preview: true,
+            reply_markup: rlyPayload.reply_markup,
+          });
+          return;
+        }
         const welcomeText =
           ownerBanner +
           (String(settings.welcome_message || '').trim() ||
@@ -13616,28 +14307,152 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
         return;
       }
 
-      // === TELEGRAM SELF-BOT HUB (REAL MTPROTO USERBOT + BUSINESS API) ===
+      // === RAILWAY PANEL MAKER & CLOUDBP (LIVE GITHUB COLORFUL GLASS REPOS) ===
+      if (
+        action === 'rly_repos' ||
+        action.startsWith('rp:') ||
+        action.startsWith('rly_pick:') ||
+        action.startsWith('rly_p:') ||
+        action === 'rly_all' ||
+        action === 'rly_search' ||
+        action === 'cloudbp_deploy' ||
+        action === 'cloudbp_gen'
+      ) {
+        if (action === 'rly_all') {
+          await sendRailwayAllProjectsTextList(token, chatId, 'child', bot.shop_name);
+          return;
+        }
+        if (action === 'rly_search') {
+          childCustomerStep.set(stepKey, 'awaiting_rly_search');
+          await telegramApi(token, 'sendMessage', {
+            chat_id: chatId,
+            text: '🔎 <b>جستجو در تمام پروژه‌های گیت‌هاب</b>\n\nنام یا بخشی از نام مخزن را بنویسید (مثال: <code>3x-ui</code> یا <code>bpb</code> یا <code>marzban</code>):',
+            parse_mode: 'HTML',
+            reply_markup: { inline_keyboard: [[{ text: '🔙 بازگشت به لیست پروژه‌ها', callback_data: 'cmenu:rly_repos', style: 'danger' }]] },
+          });
+          return;
+        }
+        if (action === 'cloudbp_gen') {
+          const instantBundle = generateInstantCloudBpBundle({});
+          childCustomerStep.set(stepKey, 'awaiting_cloudbp_host');
+          await telegramApi(token, 'sendMessage', {
+            chat_id: chatId,
+            text: [
+              formatCloudBpBundleHtml(instantBundle, bot.shop_name),
+              '',
+              '━━━━━━━━━━━━━━━━━━━━━━',
+              '💡 <i>اگر دامنه Worker یا Clean IP دلخواه دارید ارسال کنید (مثال: <code>sub.workers.dev 162.159.192.1</code>) تا کانفیگ جدید ساخته شود.</i>',
+            ].join('\n'),
+            parse_mode: 'HTML',
+            reply_markup: {
+              inline_keyboard: [
+                [{ text: '🔄 تولید بسته جدید با UUID تازه', callback_data: 'cmenu:cloudbp_gen', style: 'success' }],
+                [{ text: '☁️ دیپلوی ورکر BPB روی کلودفلر', callback_data: 'cmenu:cloudbp_deploy', style: 'primary' }],
+                [{ text: '🚀 پروژه‌های گیت‌هاب روی ریلوی', callback_data: 'cmenu:rly_repos', style: 'danger' }],
+              ],
+            },
+          });
+          return;
+        }
+        if (action === 'cloudbp_deploy') {
+          childCustomerStep.set(stepKey, 'awaiting_cloudbp_deploy');
+          await telegramApi(token, 'sendMessage', {
+            chat_id: chatId,
+            text: [
+              `☁️ <b>دیپلوی واقعی پنل CloudBP / BPB روی Cloudflare Workers — ${bot.shop_name}</b>`,
+              '━━━━━━━━━━━━━━━━━━━━━━',
+              'مقادیر <b>Account ID</b> و <b>API Token</b> کلودفلر خود را با فاصله بفرستید (نام ورکر و Clean IP اختیاری است):',
+              '',
+              '<code>ACCOUNT_ID API_TOKEN [worker-name] [clean-ip]</code>',
+              '',
+              '🔒 <i>پیام شما بلافاصله برای امنیت حذف می‌شود.</i>',
+            ].join('\n'),
+            parse_mode: 'HTML',
+            reply_markup: {
+              inline_keyboard: [
+                [{ text: '⚡ فقط ساخت فوری کانفیگ BPB/WARP', callback_data: 'cmenu:cloudbp_gen', style: 'success' }],
+                [{ text: '🔙 بازگشت به پروژه‌های گیت‌هاب', callback_data: 'cmenu:rly_repos', style: 'danger' }],
+              ],
+            },
+          });
+          return;
+        }
+        if (action.startsWith('rp:') || action.startsWith('rly_pick:')) {
+          const pickedRaw = action.startsWith('rp:') ? action.slice(3) : action.slice(9);
+          const { resolvedId, displayTitle, repoUrl } = await resolveRailwayProjectPick(pickedRaw);
+          CHILD_RAILWAY_TPL.set(stepKey, resolvedId);
+          childCustomerStep.set(stepKey, 'awaiting_child_railway_token');
+          await telegramApi(token, 'sendMessage', {
+            chat_id: chatId,
+            text: [
+              `🚀 <b>پروژه انتخاب‌شده توسط شما: ${displayTitle}</b>`,
+              `🏷 ارائه‌شده توسط: <b>${bot.shop_name}</b>`,
+              `🐙 مخزن گیت‌هاب: <code>${repoUrl}</code>`,
+              '🛡 <i>استتار ضد‌بن (Edge Gateway + پورت ۲۰۵۳ + مسیر مخفی WebSocket/gRPC)</i>',
+              '━━━━━━━━━━━━━━━━━━━━━━',
+              '🔑 حالا <b>توکن API سایت railway.com</b> خودتان را ارسال کنید تا همین پروژه برای شما ساخته و تحویل داده شود (پیام شما بلافاصله برای امنیت حذف می‌شود):',
+            ].join('\n'),
+            parse_mode: 'HTML',
+            reply_markup: {
+              inline_keyboard: [
+                [{ text: '🌐 دریافت توکن از Railway.com', url: RAILWAY_SITE_URL, style: 'primary' }],
+                [{ text: '🐙 مشاهده پروژه در گیت‌هاب', url: repoUrl, style: 'success' }],
+                [{ text: '🔙 بازگشت به لیست همه پروژه‌های گیت‌هاب', callback_data: 'cmenu:rly_repos', style: 'danger' }],
+              ],
+            },
+          });
+          return;
+        }
+
+        const pageIdx = action.startsWith('rly_p:') ? Number.parseInt(action.slice(6), 10) || 0 : 0;
+        const payload = await buildRailwayProjectsPagePayload('child', pageIdx, { botShopName: bot.shop_name });
+        const cbMsgId = cq.message?.message_id;
+        if (cbMsgId && action.startsWith('rly_p:')) {
+          const edited = await telegramApi(token, 'editMessageText', {
+            chat_id: chatId,
+            message_id: cbMsgId,
+            text: payload.text,
+            parse_mode: 'HTML',
+            disable_web_page_preview: true,
+            reply_markup: payload.reply_markup,
+          });
+          if (edited.ok) return;
+        }
+        await telegramApi(token, 'sendMessage', {
+          chat_id: chatId,
+          text: payload.text,
+          parse_mode: 'HTML',
+          disable_web_page_preview: true,
+          reply_markup: payload.reply_markup,
+        });
+        return;
+      }
+
+      // === TELEGRAM SELF-BOT HUB (MULTI-USER FREE MTPROTO USERBOT + BUSINESS API) ===
+      const canUseSelfPanel = isAdmin || botMode === 'telegram_self_bot';
       if (action === 'self_panel') {
-        const status = getSelfSessionStatus(botId);
-        const antiDel = settings.self_anti_delete !== false;
-        const antiEdit = settings.self_anti_edit !== false;
-        const saveTtl = settings.self_save_ttl !== false;
-        const aiSec = settings.self_ai_secretary === true;
-        const afkOn = settings.self_afk_mode === true;
-        const timeBio = settings.self_time_bio === true;
-        const clockName = settings.self_clock_name === true;
-        const autoRead = settings.self_auto_read === true;
-        const autoReact = settings.self_auto_react === true;
-        const typingOn = settings.self_typing !== false;
+        const targetOwnerId = botMode === 'telegram_self_bot' ? tgId : undefined;
+        const status = getSelfSessionStatus(botId, targetOwnerId);
+        const prefs = getSelfUserPrefs(botId, targetOwnerId);
+        const antiDel = (prefs.self_anti_delete ?? prefs.anti_delete) !== false;
+        const antiEdit = (prefs.self_anti_edit ?? prefs.anti_edit) !== false;
+        const saveTtl = (prefs.self_save_ttl ?? prefs.save_ttl) !== false;
+        const aiSec = (prefs.self_ai_secretary ?? prefs.ai_secretary) === true;
+        const afkOn = (prefs.self_afk_mode ?? prefs.afk_mode) === true;
+        const timeBio = (prefs.self_time_bio ?? prefs.time_bio) === true;
+        const clockName = (prefs.self_clock_name ?? prefs.clock_name) === true;
+        const autoRead = (prefs.self_auto_read ?? prefs.auto_read) === true;
+        const autoReact = (prefs.self_auto_react ?? prefs.auto_react) === true;
+        const typingOn = (prefs.self_typing ?? prefs.typing) !== false;
         const bizCount = (
           db.prepare(`SELECT COUNT(*) as c FROM bot_assets WHERE bot_id = ? AND asset_type = 'self_business' AND content_text = 'enabled'`).get(botId) as { c: number }
         ).c;
 
         const rows: TgInlineButton[][] = [];
-        if (isAdmin) {
+        if (canUseSelfPanel) {
           rows.push([
             {
-              text: status.connected ? '🔄 تغییر شماره / ورود مجدد سلف' : '📱 اتصال سلف دائمی (شماره + کد تایید)',
+              text: status.connected ? '🔄 تغییر شماره / ورود مجدد سلف' : '📱 اتصال رایگان سلف (شماره + کد تایید)',
               callback_data: 'cmenu:self_connect_phone',
               style: 'success',
             },
@@ -13659,6 +14474,7 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
           ]);
           rows.push([
             { text: `🌙 منشی AFK: ${afkOn ? '🟢' : '🔴'}`, callback_data: 'cmenu:self_toggle:afk_mode', style: afkOn ? 'success' : 'primary' },
+            { text: `🧠 منشی AI: ${aiSec ? '🟢' : '🔴'}`, callback_data: 'cmenu:self_toggle:ai_secretary', style: aiSec ? 'success' : 'primary' },
           ]);
           rows.push([
             { text: `👁 خواندن خودکار: ${autoRead ? '🟢' : '🔴'}`, callback_data: 'cmenu:self_toggle:auto_read', style: autoRead ? 'success' : 'primary' },
@@ -13667,7 +14483,7 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
           ]);
           rows.push([
             { text: '📝 متن پاسخ خودکار AFK', callback_data: 'cmenu:self_afk_note', style: 'primary' },
-            { text: '🔑 تنظیم API_ID / API_HASH', callback_data: 'cmenu:self_set_api', style: 'primary' },
+            ...(isAdmin ? [{ text: '🔑 تنظیم API_ID / API_HASH', callback_data: 'cmenu:self_set_api', style: 'primary' as TgButtonStyle }] : []),
           ]);
         }
         rows.push([
@@ -13684,15 +14500,15 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
         await telegramApi(token, 'sendMessage', {
           chat_id: chatId,
           text: [
-            `⚡ <b>مرکز فرماندهی سلف‌پنل دائمی — مجموعه پمپ نت محمد</b>`,
+            `⚡ <b>مرکز فرماندهی سلف‌ساز رایگان — ${bot.shop_name}</b>`,
             '━━━━━━━━━━━━━━━━━━━━━━',
             status.connected && status.meta
-              ? `📱 اکانت سلف متصل: <b>${status.meta.firstName}</b> (${maskPhone(status.meta.phone)}) — ${status.liveRunning ? '🟢 آنلاین ۲۴/۷ روی سرور' : '🟡 آماده اتصال'}`
-              : '📱 نشست یوزربات مستقیم: <b>🔴 هنوز شماره‌ای متصل نشده</b>',
+              ? `📱 اکانت سلف شما: <b>${status.meta.firstName}</b> (${maskPhone(status.meta.phone)}) — ${status.liveRunning ? '🟢 آنلاین ۲۴/۷ روی سرور' : '🟡 آماده اتصال'}`
+              : '📱 نشست سلف شما: <b>🔴 هنوز شماره‌ای متصل نشده (۱۰۰٪ رایگان و بدون سکه)</b>',
             `🔗 Business API فعال: <b>${bizCount}</b> | 🕰 ساعت تهران: <b>${formatTehranClockParts().timeStyled}</b>`,
             '',
-            '💬 <b>دستورات نقطه‌ای روی اکانت شخصی شما (Saved Messages و هر چتی):</b>',
-            '<code>.ping</code> · <code>.time</code> · <code>.bold</code> · <code>.mono</code> · <code>.anim</code> · <code>.tr</code> · <code>.save</code> · <code>.tagall</code> · <code>.spam</code> · <code>.clock</code> · <code>.nameclock</code> · <code>.antidel</code> · <code>.antiedit</code> · <code>.ttl</code> · <code>.ghost</code> · <code>.help</code>',
+            '💬 <b>دستورات نقطه‌ای روی اکانت شخصی شما:</b>',
+            '<code>.ping</code> · <code>.time</code> · <code>.ai</code> · <code>.code</code> · <code>.tr</code> · <code>.sum</code> · <code>.save</code> · <code>.tagall</code> · <code>.spam</code> · <code>.clock</code> · <code>.nameclock</code> · <code>.antidel</code> · <code>.antiedit</code> · <code>.ttl</code> · <code>.ghost</code> · <code>.autoreact</code> · <code>.ai_sec</code> · <code>.help</code>',
           ].join('\n'),
           parse_mode: 'HTML',
           reply_markup: { inline_keyboard: rows },
@@ -13700,20 +14516,16 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
         return;
       }
 
-      if (action === 'self_connect_phone' && isAdmin) {
+      if (action === 'self_connect_phone' && canUseSelfPanel) {
         const creds = resolveSelfApiCredentials(botId);
-        if (!creds) {
+        if (!creds && isAdmin) {
           childCustomerStep.set(stepKey, 'adm_self_api_creds');
           await telegramApi(token, 'sendMessage', {
             chat_id: chatId,
             text: [
               '🔑 <b>مرحله ۱ از ۲: تنظیم کلید رسمی تلگرام (API_ID و API_HASH)</b>',
               '━━━━━━━━━━━━━━━━━━━━━━',
-              'برای ارسال کد تایید واقعی از سرور تلگرام روی شماره شما، یک بار باید <code>API_ID</code> و <code>API_HASH</code> را وارد کنید:',
-              '1️⃣ وارد سایت رسمی my.telegram.org شوید و با شماره خود لاگین کنید.',
-              '2️⃣ بخش <b>API development tools</b> را باز کنید.',
-              '3️⃣ دو مقدار <code>api_id</code> و <code>api_hash</code> را در یک پیام با فاصله بفرستید:',
-              'مثال: <code>12345678 0123456789abcdef0123456789abcdef</code>',
+              'مقادیر <code>api_id</code> و <code>api_hash</code> را با فاصله بفرستید:',
             ].join('\n'),
             parse_mode: 'HTML',
             reply_markup: {
@@ -13729,16 +14541,17 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
         await telegramApi(token, 'sendMessage', {
           chat_id: chatId,
           text: [
-            '📱 <b>اتصال دائمی سلف‌بوت روی اکانت تلگرام شما</b>',
+            `📱 <b>اتصال رایگان سلف‌بوت روی اکانت شما — ${bot.shop_name}</b>`,
             '━━━━━━━━━━━━━━━━━━━━━━',
-            '👇 دکمه سبز پایین <b>«اشتراک‌گذاری شماره تلگرام من»</b> را بزنید تا بلافاصله کد تایید از تلگرام برایتان ارسال شود',
-            'یا شماره خود را با پیش‌شماره بنویسید (مثال: <code>+989123456789</code>):',
+            '✅ کاملاً رایگان و بدون نیاز به سکه یا API_ID شخصی!',
+            '👇 دکمه پایین <b>«اشتراک‌گذاری شماره تلگرام من (خودکار)»</b> را بزنید تا کد تایید ارسال شود',
+            'یا شماره خود را با پیش‌شماره بنویسید (مثال: <code>+989123456789</code> یا <code>09123456789</code>):',
           ].join('\n'),
           parse_mode: 'HTML',
           reply_markup: {
             keyboard: [
-              [{ text: '📱 اشتراک‌گذاری شماره تلگرام من (خودکار)', request_contact: true, style: 'success' }],
-              [{ text: '❌ انصراف و بازگشت به منوی اصلی', style: 'danger' }],
+              [{ text: '📱 اشتراک‌گذاری شماره تلگرام من (خودکار)', request_contact: true }],
+              [{ text: '❌ انصراف و بازگشت به منوی اصلی' }],
             ],
             resize_keyboard: true,
             one_time_keyboard: true,
@@ -13763,28 +14576,31 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
         return;
       }
 
-      if (action === 'self_reconnect' && isAdmin) {
-        await stopSelfUserbot(botId, false);
-        const res = await startSelfUserbotFromDb(botId);
+      if (action === 'self_reconnect' && canUseSelfPanel) {
+        const targetOwnerId = botMode === 'telegram_self_bot' ? tgId : undefined;
+        await stopSelfUserbot(botId, false, targetOwnerId);
+        const res = await startSelfUserbotFromDb(botId, targetOwnerId);
         await telegramApi(token, 'sendMessage', {
           chat_id: chatId,
           text: res.ok ? '🟢 نشست سلف دائمی شما روی سرور متصل و آنلاین شد!' : `❌ خطا در اتصال مجدد: ${res.error}`,
+          parse_mode: 'HTML',
           reply_markup: { inline_keyboard: [[{ text: '⚡ بازگشت به پنل سلف', callback_data: 'cmenu:self_panel', style: 'primary' }]] },
         });
         return;
       }
 
-      if (action === 'self_disconnect' && isAdmin) {
-        await stopSelfUserbot(botId, true);
+      if (action === 'self_disconnect' && canUseSelfPanel) {
+        const targetOwnerId = botMode === 'telegram_self_bot' ? tgId : undefined;
+        await stopSelfUserbot(botId, true, targetOwnerId);
         await telegramApi(token, 'sendMessage', {
           chat_id: chatId,
-          text: '🔌 نشست سلف‌پنل به‌صورت کامل از سرور پاک و متوقف شد.',
+          text: '🔌 نشست سلف‌پنل شما به‌صورت کامل از سرور پاک و متوقف شد.',
           reply_markup: { inline_keyboard: [[{ text: '⚡ بازگشت به پنل سلف', callback_data: 'cmenu:self_panel', style: 'primary' }]] },
         });
         return;
       }
 
-      if (action === 'self_afk_note' && isAdmin) {
+      if (action === 'self_afk_note' && canUseSelfPanel) {
         childCustomerStep.set(stepKey, 'adm_self_afk_note');
         await telegramApi(token, 'sendMessage', {
           chat_id: chatId,
@@ -13794,30 +14610,68 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
         return;
       }
 
-      if (action.startsWith('self_toggle:') && isAdmin) {
+      if (action.startsWith('self_toggle:') && canUseSelfPanel) {
         const key = action.split(':')[1];
-        const nextSettings = { ...settings };
-        if (key === 'anti_delete') nextSettings.self_anti_delete = !(settings.self_anti_delete !== false);
-        if (key === 'anti_edit') nextSettings.self_anti_edit = !(settings.self_anti_edit !== false);
-        if (key === 'save_ttl') nextSettings.self_save_ttl = !(settings.self_save_ttl !== false);
-        if (key === 'ai_secretary') nextSettings.self_ai_secretary = !(settings.self_ai_secretary === true);
-        if (key === 'afk_mode') nextSettings.self_afk_mode = !(settings.self_afk_mode === true);
-        if (key === 'time_bio') nextSettings.self_time_bio = !(settings.self_time_bio === true);
-        if (key === 'clock_name') nextSettings.self_clock_name = !(settings.self_clock_name === true);
-        if (key === 'auto_read') nextSettings.self_auto_read = !(settings.self_auto_read === true);
-        if (key === 'auto_react') nextSettings.self_auto_react = !(settings.self_auto_react === true);
-        if (key === 'typing') nextSettings.self_typing = !(settings.self_typing !== false);
-        db.prepare(`UPDATE bots SET settings_json = ?, updated_at = ? WHERE id = ?`).run(
-          JSON.stringify(nextSettings),
-          new Date().toISOString(),
-          botId
-        );
-        if (key === 'time_bio' && nextSettings.self_time_bio) {
+        const targetOwnerId = botMode === 'telegram_self_bot' ? tgId : undefined;
+        const cur = getSelfUserPrefs(botId, targetOwnerId);
+        const patch: Record<string, unknown> = {};
+        if (key === 'anti_delete') {
+          const val = !((cur.self_anti_delete ?? cur.anti_delete) !== false);
+          patch.self_anti_delete = val;
+          patch.anti_delete = val;
+        }
+        if (key === 'anti_edit') {
+          const val = !((cur.self_anti_edit ?? cur.anti_edit) !== false);
+          patch.self_anti_edit = val;
+          patch.anti_edit = val;
+        }
+        if (key === 'save_ttl') {
+          const val = !((cur.self_save_ttl ?? cur.save_ttl) !== false);
+          patch.self_save_ttl = val;
+          patch.save_ttl = val;
+        }
+        if (key === 'ai_secretary') {
+          const val = !((cur.self_ai_secretary ?? cur.ai_secretary) === true);
+          patch.self_ai_secretary = val;
+          patch.ai_secretary = val;
+        }
+        if (key === 'afk_mode') {
+          const val = !((cur.self_afk_mode ?? cur.afk_mode) === true);
+          patch.self_afk_mode = val;
+          patch.afk_mode = val;
+        }
+        if (key === 'time_bio') {
+          const val = !((cur.self_time_bio ?? cur.time_bio) === true);
+          patch.self_time_bio = val;
+          patch.time_bio = val;
+        }
+        if (key === 'clock_name') {
+          const val = !((cur.self_clock_name ?? cur.clock_name) === true);
+          patch.self_clock_name = val;
+          patch.clock_name = val;
+        }
+        if (key === 'auto_read') {
+          const val = !((cur.self_auto_read ?? cur.auto_read) === true);
+          patch.self_auto_read = val;
+          patch.auto_read = val;
+        }
+        if (key === 'auto_react') {
+          const val = !((cur.self_auto_react ?? cur.auto_react) === true);
+          patch.self_auto_react = val;
+          patch.auto_react = val;
+        }
+        if (key === 'typing') {
+          const val = !((cur.self_typing ?? cur.typing) !== false);
+          patch.self_typing = val;
+          patch.typing = val;
+        }
+        updateSelfUserPrefs(botId, patch, targetOwnerId);
+        if (key === 'time_bio' && patch.self_time_bio && isAdmin) {
           void telegramApi(token, 'setMyShortDescription', { short_description: formatTehranClockBio(bot.shop_name) });
         }
         await telegramApi(token, 'sendMessage', {
           chat_id: chatId,
-          text: '✅ تنظیمات سلف‌بات پمپ‌نت به‌روزرسانی و روی نشست زنده اعمال شد!',
+          text: `✅ تنظیمات اختصاصی سلف‌بات شما در «${bot.shop_name}» به‌روزرسانی و روی نشست زنده اعمال شد!`,
           reply_markup: { inline_keyboard: [[{ text: '⚡ بازگشت به مرکز فرماندهی سلف', callback_data: 'cmenu:self_panel', style: 'success' }]] },
         });
         return;
@@ -16284,7 +17138,7 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
     }
   }
 
-  if (botMode === 'telegram_self_bot' && isAdmin && text.startsWith('.')) {
+  if (botMode === 'telegram_self_bot' && text.startsWith('.')) {
     await executeSelfDotCommand({
       token,
       chatId,
@@ -16370,6 +17224,26 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
             '',
             '👇 یکی از دکمه‌های رنگارنگ زیر را انتخاب کنید:',
           ].join('\n')
+        : botMode === 'telegram_self_bot'
+        ? [
+            `⚡ <b>ربات سلف‌ساز رایگان «${bot.shop_name}»</b>`,
+            '━━━━━━━━━━━━━━━━━━━━━━',
+            '💎 ۱۰۰٪ رایگان و بدون سکه برای همه کاربران — بدون نیاز به API شخصی!',
+            '📱 با دکمه زیر شماره‌تان را وارد کنید و سلف دائمی ۲۴/۷ خودتان را روشن کنید (ضدحذف، ضدویرایش، ذخیره تایمردار، ساعت بیو و اسم، منشی AI و دستورات نقطه‌ای):',
+          ].join('\n')
+        : botMode === 'railway_panel_maker'
+        ? [
+            `🚀 <b>ربات پنل‌ساز Railway «${bot.shop_name}»</b>`,
+            '━━━━━━━━━━━━━━━━━━━━━━',
+            '🐙 پروژه‌های گیت‌هاب آماده دیپلوی در دکمه‌های رنگی زیر قرار دارند!',
+            '🛡 استتار هوشمند ضد‌بن (Edge Gateway + پورت ۲۰۵۳ + مسیر مخفی WebSocket/gRPC). یکی از پروژه‌ها را انتخاب کنید و توکن railway.com بدهید:',
+          ].join('\n')
+        : botMode === 'ai_superbot'
+        ? [
+            `🤖 <b>ربات هوش مصنوعی پیشرفته «${bot.shop_name}»</b>`,
+            '━━━━━━━━━━━━━━━━━━━━━━',
+            '💎 کاملاً رایگان و نامحدود! همین حالا پیام متنی یا عکس بفرستید یا یکی از ابزارهای هوش مصنوعی زیر را انتخاب کنید:',
+          ].join('\n')
         : [
             `💎 <b>به ربات تخصصی ${bot.shop_name} خوش آمدید!</b>`,
             '',
@@ -16405,6 +17279,20 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
         reply_markup: { remove_keyboard: true },
         disable_notification: true,
       });
+    }
+    if (botMode === 'railway_panel_maker') {
+      const rlyPayload = await buildRailwayProjectsPagePayload('child', 0, {
+        botShopName: bot.shop_name,
+        ownerBanner,
+      });
+      await telegramApi(token, 'sendMessage', {
+        chat_id: chatId,
+        text: rlyPayload.text,
+        parse_mode: 'HTML',
+        disable_web_page_preview: true,
+        reply_markup: rlyPayload.reply_markup,
+      });
+      return;
     }
     await telegramApi(token, 'sendMessage', {
       chat_id: chatId,
@@ -17448,6 +18336,81 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
     return;
   }
 
+  if (botMode === 'railway_panel_maker' && (text === '/railway' || text === '🚀 پروژه‌های گیت‌هاب (دیپلوی ریلوی)')) {
+    const payload = await buildRailwayProjectsPagePayload('child', 0, { botShopName: bot.shop_name });
+    await telegramApi(token, 'sendMessage', {
+      chat_id: chatId,
+      text: payload.text,
+      parse_mode: 'HTML',
+      disable_web_page_preview: true,
+      reply_markup: payload.reply_markup,
+    });
+    return;
+  }
+
+  if (botMode === 'railway_panel_maker' && text === '🔑 ثبت توکن Railway و ساخت پنل') {
+    CHILD_RAILWAY_TPL.set(stepKey, CHILD_RAILWAY_TPL.get(stepKey) || 'user_jinx_x4g');
+    childCustomerStep.set(stepKey, 'awaiting_child_railway_token');
+    await telegramApi(token, 'sendMessage', {
+      chat_id: chatId,
+      text: '🔑 لطفاً توکن API اکانت Railway.com خود را ارسال کنید تا پنل ضد‌بن شما بلافاصله ساخته شود:',
+      reply_markup: { inline_keyboard: [[{ text: '🌐 دریافت توکن از Railway.com', url: RAILWAY_SITE_URL, style: 'primary' }]] },
+    });
+    return;
+  }
+
+  if (botMode === 'railway_panel_maker' && text === '☁️ دیپلوی پنل BPB کلودفلر') {
+    childCustomerStep.set(stepKey, 'awaiting_cloudbp_deploy');
+    await telegramApi(token, 'sendMessage', {
+      chat_id: chatId,
+      text: '☁️ مقادیر <code>ACCOUNT_ID</code> و <code>API_TOKEN</code> کلودفلر را با فاصله ارسال کنید:\n<code>ACCOUNT_ID API_TOKEN [worker-name] [clean-ip]</code>',
+      parse_mode: 'HTML',
+    });
+    return;
+  }
+
+  if (botMode === 'railway_panel_maker' && text === '⚡ ساخت فوری کانفیگ BPB/WARP') {
+    const bundle = generateInstantCloudBpBundle({});
+    await telegramApi(token, 'sendMessage', {
+      chat_id: chatId,
+      text: formatCloudBpBundleHtml(bundle, bot.shop_name),
+      parse_mode: 'HTML',
+    });
+    return;
+  }
+
+  if (botMode === 'ai_superbot') {
+    if (text === '/ai' || text === '💬 چت آزاد هوش مصنوعی') {
+      childCustomerStep.set(stepKey, 'child_ai_chat');
+      await telegramApi(token, 'sendMessage', { chat_id: chatId, text: '🤖 چت رایگان هوش مصنوعی فعال شد! سوال، متن یا ایده خود را بنویسید:' });
+      return;
+    }
+    if (text === '💻 کدنویسی و دیباگ') {
+      childCustomerStep.set(stepKey, 'awaiting_ai_tool:coder_debug');
+      await telegramApi(token, 'sendMessage', { chat_id: chatId, text: '💻 کد یا توضیح برنامه خود را بنویسید تا بنویسم یا دیباگ کنم:' });
+      return;
+    }
+    if (text === '🌍 مترجم و بازنویسی متن') {
+      childCustomerStep.set(stepKey, 'awaiting_translate:free');
+      await telegramApi(token, 'sendMessage', { chat_id: chatId, text: '🌍 متن مورد نظر را بفرستید تا هوشمند ترجمه و روان شود:' });
+      return;
+    }
+    if (text === '📑 خلاصه‌ساز و نکات کلیدی') {
+      childCustomerStep.set(stepKey, 'awaiting_ai_tool:sum_brief');
+      await telegramApi(token, 'sendMessage', { chat_id: chatId, text: '📑 متن طولانی را ارسال کنید تا خلاصه و نکات کلیدی تحویل دهم:' });
+      return;
+    }
+  }
+
+  if (botMode === 'telegram_self_bot' && text === '/self') {
+    await telegramApi(token, 'sendMessage', {
+      chat_id: chatId,
+      text: `⚡ برای اتصال رایگان و کنترل سلف‌بوت شخصی خود در «${bot.shop_name}» دکمه زیر را بزنید:`,
+      reply_markup: getChildGlassMainKeyboard(botId, isAdmin, settings, tgId),
+    });
+    return;
+  }
+
   // === REPLY KEYBOARD HANDLERS FOR POMP NET PUBLISHING CENTER, CHANNEL MANAGER & SELF-BOT ===
   if (
     text === '👑 مرکز فرماندهی و نشر شیشه‌ای' ||
@@ -17600,9 +18563,9 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
     return;
   }
 
-  if (text === '📱 اتصال سلف دائمی (شماره + کد)' && isAdmin && botMode === 'telegram_self_bot') {
+  if (text === '📱 اتصال سلف دائمی (شماره + کد)' && botMode === 'telegram_self_bot') {
     const creds = resolveSelfApiCredentials(botId);
-    if (!creds) {
+    if (!creds && isAdmin) {
       childCustomerStep.set(stepKey, 'adm_self_api_creds');
       await telegramApi(token, 'sendMessage', {
         chat_id: chatId,
@@ -17622,12 +18585,12 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
     childCustomerStep.set(stepKey, 'adm_self_phone');
     await telegramApi(token, 'sendMessage', {
       chat_id: chatId,
-      text: '📱 <b>اتصال دائمی سلف‌بوت روی شماره تلگرام</b>\n👇 دکمه سبز پایین <b>«اشتراک‌گذاری شماره تلگرام من»</b> را بزنید یا شماره را بنویسید (مثال: <code>+989123456789</code>):',
+      text: '📱 <b>اتصال دائمی سلف‌بوت روی شماره تلگرام</b>\n👇 دکمه پایین <b>«اشتراک‌گذاری شماره تلگرام من (خودکار)»</b> را بزنید یا شماره را بنویسید (مثال: <code>+989123456789</code> یا <code>09123456789</code>):',
       parse_mode: 'HTML',
       reply_markup: {
         keyboard: [
-          [{ text: '📱 اشتراک‌گذاری شماره تلگرام من (خودکار)', request_contact: true, style: 'success' }],
-          [{ text: '❌ انصراف و بازگشت به منوی اصلی', style: 'danger' }],
+          [{ text: '📱 اشتراک‌گذاری شماره تلگرام من (خودکار)', request_contact: true }],
+          [{ text: '❌ انصراف و بازگشت به منوی اصلی' }],
         ],
         resize_keyboard: true,
         one_time_keyboard: true,
@@ -17950,7 +18913,9 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
     }
     if (effFlags.proxyOn) admManageRow.push({ text: '⚡ مدیریت پروکسی‌ها', callback_data: 'adm_hub:proxies', style: 'success' });
     if (botMode === 'channel_post_studio') admManageRow.push({ text: '👑 مرکز نشر شیشه‌ای', callback_data: 'cmenu:studio_home', style: 'success' });
-    if (botMode === 'telegram_self_bot') admManageRow.push({ text: '⚡ کنترل سلف‌بات پمپ‌نت', callback_data: 'cmenu:self_panel', style: 'danger' });
+    if (botMode === 'telegram_self_bot') admManageRow.push({ text: '⚡ کنترل سلف‌بات رایگان', callback_data: 'cmenu:self_panel', style: 'danger' });
+    if (botMode === 'railway_panel_maker') admManageRow.push({ text: '🚀 پروژه‌های گیت‌هاب ریلوی', callback_data: 'cmenu:rly_repos', style: 'success' });
+    if (botMode === 'ai_superbot') admManageRow.push({ text: '🤖 ابزارهای هوش مصنوعی', callback_data: 'cmenu:ai', style: 'primary' });
     if (botMode === 'event_rsvp_ticket') admManageRow.push({ text: '➕ افزودن رویداد جدید', callback_data: 'cmenu:event_add', style: 'success' });
     if (botMode === 'file_uploader') admManageRow.push({ text: '📤 آپلود فایل جدید', callback_data: 'cmenu:file_upload', style: 'success' });
     if (botMode === 'channel_manager') admManageRow.push({ text: '📣 ارسال پست به کانال', callback_data: 'cmenu:post_channel', style: 'success' });
@@ -18009,8 +18974,32 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
     return;
   }
 
-  const currentStep = childCustomerStep.get(stepKey) || 'home';
-  if (isAdmin && currentStep.startsWith('adm_')) {
+  let currentStep = childCustomerStep.get(stepKey) || 'home';
+  if (!isGroupChat && (botMode === 'telegram_self_bot' || isAdmin)) {
+    if (msg.contact?.phone_number) {
+      currentStep = 'adm_self_phone';
+      childCustomerStep.set(stepKey, 'adm_self_phone');
+    } else if (currentStep === 'home') {
+      const targetOwnerId = botMode === 'telegram_self_bot' ? tgId : undefined;
+      const pendingStatus = getSelfSessionStatus(botId, targetOwnerId);
+      if (pendingStatus.hasPendingLogin && pendingStatus.pendingStage) {
+        currentStep = pendingStatus.pendingStage === '2fa' ? 'adm_self_2fa' : 'adm_self_code';
+        childCustomerStep.set(stepKey, currentStep);
+      } else if (
+        botMode === 'telegram_self_bot' &&
+        text &&
+        !text.startsWith('/') &&
+        !text.startsWith('.') &&
+        text.length <= 22 &&
+        Boolean(normalizePhoneNumber(text)) &&
+        text.replace(/[^\d]/g, '').length >= 10
+      ) {
+        currentStep = 'adm_self_phone';
+        childCustomerStep.set(stepKey, 'adm_self_phone');
+      }
+    }
+  }
+  if ((isAdmin || (botMode === 'telegram_self_bot' && currentStep.startsWith('adm_self_'))) && currentStep.startsWith('adm_')) {
     const draft = childAdminDraft.get(stepKey);
 
     if (currentStep === 'adm_panel_name' && draft) {
@@ -19431,12 +20420,12 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
       childCustomerStep.set(stepKey, 'adm_self_phone');
       await telegramApi(token, 'sendMessage', {
         chat_id: chatId,
-        text: '✅ <b>API_ID و API_HASH با رمزنگاری امن ذخیره شد!</b> (پیام شما هم برای امنیت حذف گردید)\n\n📱 حالا دکمه سبز پایین <b>«اشتراک‌گذاری شماره تلگرام من»</b> را بزنید یا شماره خود را بنویسید:',
+        text: '✅ <b>API_ID و API_HASH با رمزنگاری امن ذخیره شد!</b> (پیام شما هم برای امنیت حذف گردید)\n\n📱 حالا دکمه پایین <b>«اشتراک‌گذاری شماره تلگرام من (خودکار)»</b> را بزنید یا شماره خود را بنویسید:',
         parse_mode: 'HTML',
         reply_markup: {
           keyboard: [
-            [{ text: '📱 اشتراک‌گذاری شماره تلگرام من (خودکار)', request_contact: true, style: 'success' }],
-            [{ text: '❌ انصراف و بازگشت به منوی اصلی', style: 'danger' }],
+            [{ text: '📱 اشتراک‌گذاری شماره تلگرام من (خودکار)', request_contact: true }],
+            [{ text: '❌ انصراف و بازگشت به منوی اصلی' }],
           ],
           resize_keyboard: true,
           one_time_keyboard: true,
@@ -19446,18 +20435,40 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
     }
 
     if (currentStep === 'adm_self_phone') {
-      const rawPhone = msg.contact?.phone_number || text;
+      const cleanRawText = (text || '').trim();
+      if (/^(انصراف|لغو|بازگشت|برگشت|\/cancel)$/i.test(cleanRawText)) {
+        childCustomerStep.set(stepKey, 'home');
+        await telegramApi(token, 'sendMessage', {
+          chat_id: chatId,
+          text: '✅ عملیات اتصال سلف لغو شد و به منوی اصلی بازگشتید.',
+          reply_markup: { remove_keyboard: true },
+        });
+        return;
+      }
+      const rawPhone = msg.contact?.phone_number || cleanRawText;
+      const normalized = normalizePhoneNumber(rawPhone);
+      if (!normalized) {
+        await telegramApi(token, 'sendMessage', {
+          chat_id: chatId,
+          text: '❌ فرمت شماره معتبر نیست. مثال: <code>+989123456789</code> یا <code>09123456789</code> یا دکمه «📱 اشتراک‌گذاری شماره تلگرام من» را بزنید.\nلطفاً دوباره شماره را بفرستید:',
+          parse_mode: 'HTML',
+        });
+        return;
+      }
+      const targetOwnerId = botMode === 'telegram_self_bot' ? tgId : undefined;
       await telegramApi(token, 'sendMessage', {
         chat_id: chatId,
-        text: '⏳ در حال برقراری ارتباط با سرور تلگرام و ارسال کد تایید...',
-        reply_markup: getChildMainKeyboard(isAdmin, settings),
+        text: `⏳ در حال ارسال کد تایید تلگرام به شماره <code>${normalized}</code>...`,
+        parse_mode: 'HTML',
+        reply_markup: { remove_keyboard: true },
       });
-      const loginRes = await startSelfPhoneLogin(botId, rawPhone);
-      if (loginRes.needApiCreds) {
+      const loginRes = await startSelfPhoneLogin(botId, normalized, targetOwnerId);
+      if (loginRes.needApiCreds && isAdmin) {
         childCustomerStep.set(stepKey, 'adm_self_api_creds');
         await telegramApi(token, 'sendMessage', {
           chat_id: chatId,
           text: '🔑 ابتدا API_ID و API_HASH را با فاصله وارد کنید (از my.telegram.org/apps):',
+          parse_mode: 'HTML',
           reply_markup: { inline_keyboard: [[{ text: '🌐 دریافت از my.telegram.org', url: 'https://my.telegram.org/apps', style: 'primary' }]] },
         });
         return;
@@ -19466,6 +20477,7 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
         await telegramApi(token, 'sendMessage', {
           chat_id: chatId,
           text: `❌ ${loginRes.error || 'ارسال کد ناموفق بود.'}\nلطفاً دوباره شماره را بفرستید:`,
+          parse_mode: 'HTML',
         });
         return;
       }
@@ -19487,8 +20499,18 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
     }
 
     if (currentStep === 'adm_self_code') {
+      if (/^(انصراف|لغو|بازگشت|برگشت|\/cancel)$/i.test((text || '').trim())) {
+        childCustomerStep.set(stepKey, 'home');
+        await telegramApi(token, 'sendMessage', {
+          chat_id: chatId,
+          text: '✅ ورود به سلف لغو شد.',
+          reply_markup: getChildGlassMainKeyboard(botId, isAdmin, settings, tgId),
+        });
+        return;
+      }
       void telegramApi(token, 'deleteMessage', { chat_id: chatId, message_id: msg.message_id });
-      const codeRes = await verifySelfPhoneCode(botId, text);
+      const targetOwnerId = botMode === 'telegram_self_bot' ? tgId : undefined;
+      const codeRes = await verifySelfPhoneCode(botId, text, targetOwnerId);
       if (codeRes.need2FA) {
         childCustomerStep.set(stepKey, 'adm_self_2fa');
         await telegramApi(token, 'sendMessage', {
@@ -19502,6 +20524,7 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
         await telegramApi(token, 'sendMessage', {
           chat_id: chatId,
           text: `❌ ${codeRes.error || 'کد نامعتبر است.'}\nدوباره کد تایید را ارسال کنید:`,
+          parse_mode: 'HTML',
         });
         return;
       }
@@ -19512,9 +20535,9 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
           '🎉 <b>سلف‌بوت دائمی با موفقیت روی اکانت واقعی تلگرام شما فعال شد!</b>',
           '━━━━━━━━━━━━━━━━━━━━━━',
           `👤 اکانت: <b>${codeRes.meta?.firstName || ''}</b> (${codeRes.meta?.username ? `@${codeRes.meta.username}` : maskPhone(codeRes.meta?.phone || '')})`,
-          '📡 وضعیت: <b>🟢 آنلاین دائمی ۲۴/۷ روی سرور</b>',
+          '📡 وضعیت: <b>🟢 آنلاین دائمی ۲۴/۷ روی سرور (رایگان)</b>',
           '',
-          '⚡ از الان در هر چتی (یا Saved Messages) دستورات <code>.panel</code>، <code>.ping</code>، <code>.time</code>، <code>.clock on</code>، <code>.nameclock on</code>، <code>.antidel on</code>، <code>.save</code> و ... برایتان کار می‌کنند!',
+          '⚡ از الان در هر چتی (یا Saved Messages) دستورات <code>.panel</code>، <code>.ping</code>، <code>.time</code>، <code>.ai</code>، <code>.clock on</code>، <code>.nameclock on</code>، <code>.antidel on</code>، <code>.save</code> و ... برایتان کار می‌کنند!',
         ].join('\n'),
         parse_mode: 'HTML',
         reply_markup: { inline_keyboard: [[{ text: '⚡ باز کردن مرکز فرماندهی سلف‌پنل', callback_data: 'cmenu:self_panel', style: 'success' }]] },
@@ -19523,12 +20546,23 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
     }
 
     if (currentStep === 'adm_self_2fa') {
+      if (/^(انصراف|لغو|بازگشت|برگشت|\/cancel)$/i.test((text || '').trim())) {
+        childCustomerStep.set(stepKey, 'home');
+        await telegramApi(token, 'sendMessage', {
+          chat_id: chatId,
+          text: '✅ ورود دو مرحله‌ای لغو شد.',
+          reply_markup: getChildGlassMainKeyboard(botId, isAdmin, settings, tgId),
+        });
+        return;
+      }
       void telegramApi(token, 'deleteMessage', { chat_id: chatId, message_id: msg.message_id });
-      const twoRes = await verifySelfTwoFaPassword(botId, text);
+      const targetOwnerId = botMode === 'telegram_self_bot' ? tgId : undefined;
+      const twoRes = await verifySelfTwoFaPassword(botId, text, targetOwnerId);
       if (!twoRes.ok) {
         await telegramApi(token, 'sendMessage', {
           chat_id: chatId,
           text: `❌ ${twoRes.error || 'رمز 2FA اشتباه است.'}\nدوباره رمز دو مرحله‌ای را ارسال کنید:`,
+          parse_mode: 'HTML',
         });
         return;
       }
@@ -19539,7 +20573,7 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
           '🎉 <b>ورود دو مرحله‌ای موفق — سلف‌بوت دائمی شما روی اکانت واقعی روشن شد!</b>',
           '━━━━━━━━━━━━━━━━━━━━━━',
           `👤 اکانت: <b>${twoRes.meta?.firstName || ''}</b> (${twoRes.meta?.username ? `@${twoRes.meta.username}` : maskPhone(twoRes.meta?.phone || '')})`,
-          '📡 وضعیت: <b>🟢 آنلاین دائمی ۲۴/۷ روی سرور</b>',
+          '📡 وضعیت: <b>🟢 آنلاین دائمی ۲۴/۷ روی سرور (رایگان)</b>',
           '💬 کافیست در تلگرام خود بنویسید <code>.panel</code> یا از پنل شیشه‌ای زیر قابلیت‌ها را کنترل کنید:',
         ].join('\n'),
         parse_mode: 'HTML',
@@ -19550,15 +20584,11 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
 
     if (currentStep === 'adm_self_afk_note') {
       childCustomerStep.set(stepKey, 'home');
-      const nextSettings = { ...settings, self_afk_note: text.slice(0, 600) };
-      db.prepare(`UPDATE bots SET settings_json = ?, updated_at = ? WHERE id = ?`).run(
-        JSON.stringify(nextSettings),
-        new Date().toISOString(),
-        botId
-      );
+      const targetOwnerId = botMode === 'telegram_self_bot' ? tgId : undefined;
+      updateSelfUserPrefs(botId, { self_afk_note: text.slice(0, 600), afk_note: text.slice(0, 600) }, targetOwnerId);
       await telegramApi(token, 'sendMessage', {
         chat_id: chatId,
-        text: `✅ متن پاسخ خودکار منشی AFK ذخیره شد:\n<i>${text}</i>`,
+        text: `✅ متن پاسخ خودکار منشی AFK شما ذخیره شد:\n<i>${text}</i>`,
         parse_mode: 'HTML',
         reply_markup: { inline_keyboard: [[{ text: '⚡ بازگشت به پنل سلف', callback_data: 'cmenu:self_panel', style: 'primary' }]] },
       });
@@ -20734,6 +21764,202 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
     return;
   }
 
+  if (currentStep === 'awaiting_rly_search') {
+    const q = (text || '').trim().toLowerCase();
+    const allProjs = await getMergedRailwayProjectsList();
+    const matches = allProjs.filter(
+      (p) => p.name.toLowerCase().includes(q) || p.fullName.toLowerCase().includes(q) || p.description.toLowerCase().includes(q)
+    );
+    if (matches.length === 0) {
+      await telegramApi(token, 'sendMessage', {
+        chat_id: chatId,
+        text: `❌ پروژه‌ای با عبارت «<b>${text}</b>» پیدا نشد. عبارت دیگری بنویسید یا برگردید:`,
+        parse_mode: 'HTML',
+        reply_markup: { inline_keyboard: [[{ text: '🔙 بازگشت به کل پروژه‌ها', callback_data: 'cmenu:rly_repos', style: 'danger' }]] },
+      });
+      return;
+    }
+    childCustomerStep.set(stepKey, 'home');
+    const palette: TgButtonStyle[] = ['success', 'primary', 'danger'];
+    const btns = matches.slice(0, 20).map((p, idx) => ({
+      text: `${p.icon} ${p.index + 1}. ${p.name}`.slice(0, 42),
+      callback_data: `cmenu:rp:gi:${p.index}`,
+      style: palette[idx % palette.length],
+    }));
+    const rows: TgInlineButton[][] = [];
+    for (let i = 0; i < btns.length; i += 2) rows.push(btns.slice(i, i + 2));
+    rows.push([{ text: '🔙 لیست کامل همه پروژه‌ها', callback_data: 'cmenu:rly_repos', style: 'danger' }]);
+    await telegramApi(token, 'sendMessage', {
+      chat_id: chatId,
+      text: `🔎 <b>نتایج جستجو (${matches.length} پروژه):</b>\n👇 روی دکمه پروژه بزنید تا دیپلوی شود:`,
+      parse_mode: 'HTML',
+      reply_markup: { inline_keyboard: rows },
+    });
+    return;
+  }
+
+  if (currentStep === 'awaiting_cloudbp_host') {
+    const [hostArg, cleanIpArg] = (text || '').trim().split(/\s+/);
+    const bundle = generateInstantCloudBpBundle({
+      workerHostOrDomain: hostArg,
+      cleanIp: cleanIpArg,
+    });
+    childCustomerStep.set(stepKey, 'home');
+    await telegramApi(token, 'sendMessage', {
+      chat_id: chatId,
+      text: formatCloudBpBundleHtml(bundle, bot.shop_name),
+      parse_mode: 'HTML',
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: '🔄 تولید بسته جدید با UUID تازه', callback_data: 'cmenu:cloudbp_gen', style: 'success' }],
+          [{ text: '☁️ دیپلوی ورکر BPB روی کلودفلر', callback_data: 'cmenu:cloudbp_deploy', style: 'primary' }],
+          [{ text: '🚀 پروژه‌های گیت‌هاب روی ریلوی', callback_data: 'cmenu:rly_repos', style: 'danger' }],
+        ],
+      },
+    });
+    return;
+  }
+
+  if (currentStep === 'awaiting_cloudbp_deploy') {
+    void telegramApi(token, 'deleteMessage', { chat_id: chatId, message_id: msg.message_id });
+    const parts = (text || '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length < 2) {
+      await telegramApi(token, 'sendMessage', {
+        chat_id: chatId,
+        text: '❌ لطفاً <code>ACCOUNT_ID</code> و <code>API_TOKEN</code> کلودفلر را با فاصله بفرستید:',
+        parse_mode: 'HTML',
+      });
+      return;
+    }
+    const waitMsg = await telegramApi<{ message_id: number }>(token, 'sendMessage', {
+      chat_id: chatId,
+      text: '⏳ <b>در حال دیپلوی واقعی پنل CloudBP / BPB روی Cloudflare Workers...</b>',
+      parse_mode: 'HTML',
+    });
+    const res = await deployRealCloudBpWorkerPanel({
+      accountId: parts[0],
+      apiToken: parts[1],
+      workerName: parts[2],
+      cleanIp: parts[3],
+    });
+    if (waitMsg.ok && waitMsg.result?.message_id) {
+      void telegramApi(token, 'deleteMessage', { chat_id: chatId, message_id: waitMsg.result.message_id });
+    }
+    childCustomerStep.set(stepKey, 'home');
+    if (!res.ok || !res.bundle) {
+      await telegramApi(token, 'sendMessage', {
+        chat_id: chatId,
+        text: `❌ <b>خطا در دیپلوی ورکر کلودفلر:</b>\n${res.error || 'اطلاعات کلودفلر را بررسی کنید.'}`,
+        parse_mode: 'HTML',
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: '🔄 تلاش مجدد دیپلوی BPB', callback_data: 'cmenu:cloudbp_deploy', style: 'success' }],
+            [{ text: '🚀 پروژه‌های گیت‌هاب', callback_data: 'cmenu:rly_repos', style: 'danger' }],
+          ],
+        },
+      });
+      return;
+    }
+    await telegramApi(token, 'sendMessage', {
+      chat_id: chatId,
+      text: [
+        `🎉 <b>پنل CloudBP / BPB شما توسط «${bot.shop_name}» روی کلودفلر دیپلوی شد!</b>`,
+        '━━━━━━━━━━━━━━━━━━━━━━',
+        `🎛 آدرس پنل مدیریت: <code>${res.panelUrl}</code>`,
+        `🔑 رمز پنل: <code>${res.panelPassword}</code>`,
+        '',
+        formatCloudBpBundleHtml(res.bundle, bot.shop_name),
+      ].join('\n'),
+      parse_mode: 'HTML',
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: '🎛 باز کردن پنل وب BPB', url: res.panelUrl || RAILWAY_SITE_URL, style: 'success' }],
+          [{ text: '🚀 پروژه‌های گیت‌هاب روی ریلوی', callback_data: 'cmenu:rly_repos', style: 'primary' }],
+        ],
+      },
+    });
+    return;
+  }
+
+  if (
+    currentStep === 'awaiting_child_railway_token' ||
+    (botMode === 'railway_panel_maker' &&
+      !currentStep.startsWith('awaiting_cloudbp') &&
+      currentStep !== 'awaiting_rly_search' &&
+      !text.startsWith('/') &&
+      text.trim().length >= 20 &&
+      !text.includes(' '))
+  ) {
+    void telegramApi(token, 'deleteMessage', { chat_id: chatId, message_id: msg.message_id });
+    const cleanToken = (text || '').trim();
+    if (!cleanToken || cleanToken.length < 8) {
+      await telegramApi(token, 'sendMessage', {
+        chat_id: chatId,
+        text: '❌ توکن وارد شده معتبر نیست. لطفاً توکن API سایت railway.com را ارسال کنید:',
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: '🌐 دریافت توکن از Railway.com', url: RAILWAY_SITE_URL, style: 'primary' }],
+            [{ text: '🚀 انتخاب پروژه گیت‌هاب', callback_data: 'cmenu:rly_repos', style: 'success' }],
+          ],
+        },
+      });
+      return;
+    }
+    const picked = CHILD_RAILWAY_TPL.get(stepKey) || 'user_jinx_x4g';
+    const isCustomRepo = picked.includes('/');
+    const waitMsg = await telegramApi<{ message_id: number }>(token, 'sendMessage', {
+      chat_id: chatId,
+      text: `⏳ <b>در حال دیپلوی پروژه (${picked}) روی Railway با تنظیمات ضد‌بن توسط ${bot.shop_name}...</b>\nلطفاً چند ثانیه صبر کنید.`,
+      parse_mode: 'HTML',
+    });
+    const deployRes = await deployAntiBan3xUiPanel({
+      token: cleanToken,
+      templateId: isCustomRepo ? undefined : picked,
+      customGithubRepo: isCustomRepo ? picked : undefined,
+    });
+    if (waitMsg.ok && waitMsg.result?.message_id) {
+      void telegramApi(token, 'deleteMessage', { chat_id: chatId, message_id: waitMsg.result.message_id });
+    }
+    childCustomerStep.set(stepKey, 'home');
+    if (!deployRes.ok) {
+      await telegramApi(token, 'sendMessage', {
+        chat_id: chatId,
+        text: `❌ <b>خطا در دیپلوی روی Railway:</b>\n${deployRes.error || 'توکن یا ارتباط ریلوی ناموفق بود.'}`,
+        parse_mode: 'HTML',
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: '🔄 انتخاب پروژه و تلاش مجدد', callback_data: 'cmenu:rly_repos', style: 'success' }],
+            [{ text: '🌐 دریافت توکن از Railway.com', url: RAILWAY_SITE_URL, style: 'primary' }],
+          ],
+        },
+      });
+      return;
+    }
+    await telegramApi(token, 'sendMessage', {
+      chat_id: chatId,
+      text: [
+        `🎉 <b>پنل اختصاصی شما با موفقیت توسط «${bot.shop_name}» ساخته شد!</b>`,
+        '━━━━━━━━━━━━━━━━━━━━━━',
+        `📦 پروژه: <b>${deployRes.templateName || picked}</b>`,
+        `🌐 آدرس پنل: <code>${deployRes.panelUrl}</code>`,
+        `👤 نام کاربری: <code>${deployRes.adminUsername}</code>`,
+        `🔑 رمز عبور: <code>${deployRes.adminPassword}</code>`,
+        `🛡 مسیر استتار: <code>${deployRes.stealthPath}</code>`,
+        `🐙 مخزن گیت‌هاب: <a href="${deployRes.githubSourceUrl || USER_GITHUB_PROFILE}">${deployRes.githubSourceUrl || USER_GITHUB_PROFILE}</a>`,
+      ].join('\n'),
+      parse_mode: 'HTML',
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: '🚀 ورود مستقیم به پنل', url: deployRes.panelUrl || RAILWAY_SITE_URL, style: 'success' }],
+          [{ text: '📊 داشبورد Railway', url: deployRes.railwayDashboardUrl || RAILWAY_SITE_URL, style: 'primary' }],
+          [{ text: '🐙 سورس گیت‌هاب', url: deployRes.githubSourceUrl || USER_GITHUB_PROFILE, style: 'primary' }],
+          [{ text: '🚀 ساخت پنل جدید دیگر', callback_data: 'cmenu:rly_repos', style: 'danger' }],
+        ],
+      },
+    });
+    return;
+  }
+
   if (botMode === 'auto_responder') {
     const arRules = db
       .prepare(`SELECT key_name, content_text FROM bot_assets WHERE bot_id = ? AND asset_type = 'auto_reply'`)
@@ -20855,6 +22081,44 @@ export async function handleChildBotUpdate(botId: string, token: string, update:
 
   if (isGroupChat) {
     return;
+  }
+
+  if (botMode === 'ai_superbot' && (!text || !text.startsWith('/'))) {
+    const mediaId = largestPhoto?.file_id || msg.voice?.file_id || msg.audio?.file_id || '';
+    if (mediaId) {
+      void telegramApi(token, 'sendChatAction', { chat_id: chatId, action: 'typing' });
+      const dl = await downloadTelegramFileBase64(token, mediaId);
+      if (dl.ok && dl.base64 && dl.mimeType) {
+        const mmRes = await runRealAiMultimodal({
+          prompt: text || (msg.voice || msg.audio ? 'این پیام صوتی را به فارسی دقیق بنویس و پاسخ کوتاه بده.' : 'این تصویر را تحلیل کن و اگر متنی دارد استخراج کن (به فارسی).'),
+          mimeType: dl.mimeType,
+          base64Data: dl.base64,
+        });
+        await telegramApi(token, 'sendMessage', {
+          chat_id: chatId,
+          text: mmRes.ok ? (mmRes.text || '').slice(0, 4000) : `⚠️ ${mmRes.error}`,
+          reply_markup: getChildGlassMainKeyboard(botId, isAdmin, settings, tgId),
+        });
+        return;
+      }
+    }
+    if (text) {
+      void telegramApi(token, 'sendChatAction', { chat_id: chatId, action: 'typing' });
+      const provider = (getSetting('ai_provider', 'gemini') as AiProviderId) || 'gemini';
+      const model = getSetting('ai_model', 'gemini-4-hydrogen');
+      const aiRes = await runRealAiCompletion({
+        provider,
+        model,
+        mode: 'assistant',
+        prompt: text,
+      });
+      await telegramApi(token, 'sendMessage', {
+        chat_id: chatId,
+        text: aiRes.ok ? (aiRes.text || '').slice(0, 4000) : `⚠️ ${aiRes.error}`,
+        reply_markup: getChildGlassMainKeyboard(botId, isAdmin, settings, tgId),
+      });
+      return;
+    }
   }
 
   await telegramApi(token, 'sendMessage', {
@@ -21349,7 +22613,9 @@ class TelegramBotOrchestrator {
         if (cycleCount % 6 === 1) {
           setSetting('permanent_active_mode', 'true');
           setSetting('master_bot_manual_stop', 'false');
+          restorePermanentUsersRegistry();
           restorePermanentBotsRegistry();
+          syncPermanentUsersRegistry();
           syncPermanentBotsRegistry();
         }
         // 1. MASTER BOT WATCHDOG & AUTO-HEAL

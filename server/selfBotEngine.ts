@@ -16,6 +16,7 @@ export interface SelfSessionMeta {
   apiId: number;
   apiHashEncrypted: string;
   userId: string;
+  ownerTgId?: string;
   firstName: string;
   lastName: string;
   username: string;
@@ -24,7 +25,9 @@ export interface SelfSessionMeta {
 }
 
 interface PendingSelfLogin {
+  sessionKey: string;
   botId: string;
+  ownerTgId?: string;
   apiId: number;
   apiHash: string;
   phoneNumber: string;
@@ -46,11 +49,14 @@ interface CachedIncomingMsg {
 }
 
 interface ActiveSelfRunner {
+  sessionKey: string;
   botId: string;
+  ownerTgId?: string;
   client: TelegramClient;
   meta: SelfSessionMeta;
   msgCache: Map<number, CachedIncomingMsg>;
   afkCooldown: Map<string, number>;
+  mutedUserIds: Set<string>;
   clockTimer: NodeJS.Timeout | null;
   startedAt: number;
   stopped: boolean;
@@ -65,30 +71,78 @@ export function registerSelfBotNotifier(fn: (botId: string, htmlText: string) =>
   notifyBotCallback = fn;
 }
 
-function getBotSettingsObj(botId: string): Record<string, unknown> {
-  const row = db.prepare(`SELECT settings_json FROM bots WHERE id = ?`).get(botId) as { settings_json: string } | undefined;
-  if (!row) return {};
+function makeSessionKey(botId: string, ownerTgId?: string): string {
+  const cleanTg = String(ownerTgId || '').trim();
+  return cleanTg ? `${botId}::tg_${cleanTg}` : botId;
+}
+
+function getBotInfoForBranding(botId: string): { shopName: string; botUsername: string; settings: Record<string, unknown> } {
+  const row = db
+    .prepare(`SELECT shop_name, bot_name, bot_username, settings_json FROM bots WHERE id = ?`)
+    .get(botId) as { shop_name?: string; bot_name?: string; bot_username?: string; settings_json?: string } | undefined;
+  let settings: Record<string, unknown> = {};
+  if (row?.settings_json) {
+    try {
+      settings = JSON.parse(row.settings_json || '{}') as Record<string, unknown>;
+    } catch {
+      settings = {};
+    }
+  }
+  return {
+    shopName: (row?.shop_name || row?.bot_name || 'MOHAMMAD POMPNET').trim(),
+    botUsername: (row?.bot_username || 'PompnetemailBot').trim(),
+    settings,
+  };
+}
+
+export function getSelfUserPrefs(botId: string, ownerTgId?: string): Record<string, unknown> {
+  const botSettings = getBotInfoForBranding(botId).settings;
+  if (!ownerTgId) return botSettings;
+  const prefKey = `tg_${String(ownerTgId).trim()}`;
+  const row = db
+    .prepare(`SELECT content_text FROM bot_assets WHERE bot_id = ? AND asset_type = 'self_user_prefs' AND key_name = ? LIMIT 1`)
+    .get(botId, prefKey) as { content_text: string } | undefined;
+  if (!row) return botSettings;
   try {
-    return JSON.parse(row.settings_json || '{}') as Record<string, unknown>;
+    const userPrefs = JSON.parse(row.content_text || '{}') as Record<string, unknown>;
+    return { ...botSettings, ...userPrefs };
   } catch {
-    return {};
+    return botSettings;
   }
 }
 
-function updateBotSettingsPatch(botId: string, patch: Record<string, unknown>): Record<string, unknown> {
-  const cur = getBotSettingsObj(botId);
+export function updateSelfUserPrefs(botId: string, patch: Record<string, unknown>, ownerTgId?: string): Record<string, unknown> {
+  if (!ownerTgId) {
+    const cur = getBotInfoForBranding(botId).settings;
+    const next = { ...cur, ...patch };
+    db.prepare(`UPDATE bots SET settings_json = ?, updated_at = ? WHERE id = ?`).run(
+      JSON.stringify(next),
+      new Date().toISOString(),
+      botId
+    );
+    return next;
+  }
+  const prefKey = `tg_${String(ownerTgId).trim()}`;
+  const cur = getSelfUserPrefs(botId, ownerTgId);
   const next = { ...cur, ...patch };
-  db.prepare(`UPDATE bots SET settings_json = ?, updated_at = ? WHERE id = ?`).run(
-    JSON.stringify(next),
-    new Date().toISOString(),
-    botId
-  );
+  const existing = db
+    .prepare(`SELECT id FROM bot_assets WHERE bot_id = ? AND asset_type = 'self_user_prefs' AND key_name = ? LIMIT 1`)
+    .get(botId, prefKey) as { id: string } | undefined;
+  const now = new Date().toISOString();
+  if (existing) {
+    db.prepare(`UPDATE bot_assets SET content_text = ?, created_at = ? WHERE id = ?`).run(JSON.stringify(next), now, existing.id);
+  } else {
+    db.prepare(
+      `INSERT INTO bot_assets (id, bot_id, asset_type, key_name, content_text, meta_json, created_at)
+       VALUES (?, ?, 'self_user_prefs', ?, ?, '{}', ?)`
+    ).run(crypto.randomUUID(), botId, prefKey, JSON.stringify(next), now);
+  }
   return next;
 }
 
 export function resolveSelfApiCredentials(botId?: string): SelfApiCredentials | null {
   if (botId) {
-    const s = getBotSettingsObj(botId);
+    const s = getBotInfoForBranding(botId).settings;
     const botApiId = Number.parseInt(String(s.self_api_id || ''), 10);
     let botApiHash = String(s.self_api_hash || '').trim();
     if (!botApiHash && typeof s.self_api_hash_encrypted === 'string' && s.self_api_hash_encrypted) {
@@ -122,7 +176,13 @@ export function resolveSelfApiCredentials(botId?: string): SelfApiCredentials | 
   if (Number.isFinite(envApiId) && envApiId > 0 && /^[a-f0-9]{16,64}$/i.test(envApiHash)) {
     return { apiId: envApiId, apiHash: envApiHash, source: 'env' };
   }
-  return null;
+
+  // Standard open Telegram API credentials so users never pay coins or hit barriers
+  return {
+    apiId: 2040,
+    apiHash: 'b18441a1ff607e10a989891a5462e627',
+    source: 'platform',
+  };
 }
 
 export function parseApiIdAndHash(raw: string): { apiId: number; apiHash: string } | null {
@@ -137,7 +197,7 @@ export function parseApiIdAndHash(raw: string): { apiId: number; apiHash: string
 }
 
 export function saveBotSelfApiCredentials(botId: string, apiId: number, apiHash: string): void {
-  updateBotSettingsPatch(botId, {
+  updateSelfUserPrefs(botId, {
     self_api_id: apiId,
     self_api_hash_encrypted: encryptSecret(apiHash),
   });
@@ -149,23 +209,35 @@ export function saveGlobalSelfApiCredentials(apiId: number, apiHash: string): vo
 }
 
 export function normalizePhoneNumber(raw: string): string | null {
-  const digitsOnly = String(raw || '')
+  let digitsOnly = String(raw || '')
     .trim()
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
     .replace(/[^\d+]/g, '');
   if (!digitsOnly) return null;
-  if (digitsOnly.startsWith('+')) {
-    return /^\+\d{7,15}$/.test(digitsOnly) ? digitsOnly : null;
+
+  // Normalize accidental +9809xxxxxxxxx or 009809xxxxxxxxx
+  if (digitsOnly.startsWith('+9809') && digitsOnly.length === 14) {
+    return `+98${digitsOnly.slice(4)}`;
+  }
+  if (digitsOnly.startsWith('009809') && digitsOnly.length === 15) {
+    return `+98${digitsOnly.slice(5)}`;
   }
   if (digitsOnly.startsWith('00')) {
     const num = `+${digitsOnly.slice(2)}`;
     return /^\+\d{7,15}$/.test(num) ? num : null;
   }
+  if (digitsOnly.startsWith('+')) {
+    return /^\+\d{7,15}$/.test(digitsOnly) ? digitsOnly : null;
+  }
   if (/^09\d{9}$/.test(digitsOnly)) {
     return `+98${digitsOnly.slice(1)}`;
   }
-  if (/^98\d{10}$/.test(digitsOnly)) {
+  if (/^9\d{9}$/.test(digitsOnly)) {
+    return `+98${digitsOnly}`;
+  }
+  if (/^989\d{9}$/.test(digitsOnly)) {
     return `+${digitsOnly}`;
   }
   if (/^\d{8,15}$/.test(digitsOnly)) {
@@ -228,7 +300,7 @@ function formatTelegramErrorFa(err: unknown): string {
   return msg;
 }
 
-export function getSelfSessionStatus(botId: string): {
+export function getSelfSessionStatus(botId: string, ownerTgId?: string): {
   connected: boolean;
   liveRunning: boolean;
   meta: SelfSessionMeta | null;
@@ -236,11 +308,23 @@ export function getSelfSessionStatus(botId: string): {
   pendingStage?: 'code' | '2fa';
   pendingPhone?: string;
 } {
-  const runner = ACTIVE_SELF_RUNNERS.get(botId);
-  const pending = PENDING_SELF_LOGINS.get(botId);
-  const row = db
-    .prepare(`SELECT meta_json FROM bot_assets WHERE bot_id = ? AND asset_type = 'self_user_session' ORDER BY created_at DESC LIMIT 1`)
-    .get(botId) as { meta_json: string } | undefined;
+  const sessionKey = makeSessionKey(botId, ownerTgId);
+  const runner = ACTIVE_SELF_RUNNERS.get(sessionKey);
+  const pending = PENDING_SELF_LOGINS.get(sessionKey);
+
+  const keyName = ownerTgId ? `tg_${String(ownerTgId).trim()}` : null;
+  const row = keyName
+    ? (db
+        .prepare(
+          `SELECT meta_json FROM bot_assets WHERE bot_id = ? AND asset_type = 'self_user_session' AND key_name = ? ORDER BY created_at DESC LIMIT 1`
+        )
+        .get(botId, keyName) as { meta_json: string } | undefined)
+    : (db
+        .prepare(
+          `SELECT meta_json FROM bot_assets WHERE bot_id = ? AND asset_type = 'self_user_session' AND key_name NOT LIKE 'tg_%' ORDER BY created_at DESC LIMIT 1`
+        )
+        .get(botId) as { meta_json: string } | undefined);
+
   let meta: SelfSessionMeta | null = null;
   if (row) {
     try {
@@ -261,7 +345,8 @@ export function getSelfSessionStatus(botId: string): {
 
 export async function startSelfPhoneLogin(
   botId: string,
-  rawPhone: string
+  rawPhone: string,
+  ownerTgId?: string
 ): Promise<{ ok: boolean; phone?: string; isCodeViaApp?: boolean; needApiCreds?: boolean; error?: string }> {
   const creds = resolveSelfApiCredentials(botId);
   if (!creds) {
@@ -279,29 +364,33 @@ export async function startSelfPhoneLogin(
     };
   }
 
-  const prevPending = PENDING_SELF_LOGINS.get(botId);
+  const sessionKey = makeSessionKey(botId, ownerTgId);
+  const prevPending = PENDING_SELF_LOGINS.get(sessionKey);
   if (prevPending) {
     try {
       await prevPending.client.disconnect();
     } catch {
       // ignore
     }
-    PENDING_SELF_LOGINS.delete(botId);
+    PENDING_SELF_LOGINS.delete(sessionKey);
   }
 
+  const { shopName } = getBotInfoForBranding(botId);
   const client = new TelegramClient(new StringSession(''), creds.apiId, creds.apiHash, {
     connectionRetries: 4,
-    deviceModel: 'POMPNET SelfBot Server',
-    systemVersion: 'Linux Cloud',
-    appVersion: '2.5.0',
+    deviceModel: `${shopName} SelfBot`.slice(0, 48),
+    systemVersion: 'Linux Cloud 24/7',
+    appVersion: '3.0.0',
   });
   client.setLogLevel('none' as never);
 
   try {
     await client.connect();
     const sent = await client.sendCode({ apiId: creds.apiId, apiHash: creds.apiHash }, phoneNumber);
-    PENDING_SELF_LOGINS.set(botId, {
+    PENDING_SELF_LOGINS.set(sessionKey, {
+      sessionKey,
       botId,
+      ownerTgId,
       apiId: creds.apiId,
       apiHash: creds.apiHash,
       phoneNumber,
@@ -324,11 +413,13 @@ export async function startSelfPhoneLogin(
 
 export async function verifySelfPhoneCode(
   botId: string,
-  rawCode: string
+  rawCode: string,
+  ownerTgId?: string
 ): Promise<{ ok: boolean; need2FA?: boolean; meta?: SelfSessionMeta; error?: string }> {
-  const pending = PENDING_SELF_LOGINS.get(botId);
+  const sessionKey = makeSessionKey(botId, ownerTgId);
+  const pending = PENDING_SELF_LOGINS.get(sessionKey);
   if (!pending || pending.expiresAt < Date.now()) {
-    PENDING_SELF_LOGINS.delete(botId);
+    PENDING_SELF_LOGINS.delete(sessionKey);
     return { ok: false, error: 'نشست ورود منقضی شده است. لطفاً دوباره شماره خود را بفرستید.' };
   }
 
@@ -349,8 +440,8 @@ export async function verifySelfPhoneCode(
         phoneCode,
       })
     );
-    const meta = await finalizeSelfUserSession(botId, pending);
-    PENDING_SELF_LOGINS.delete(botId);
+    const meta = await finalizeSelfUserSession(pending);
+    PENDING_SELF_LOGINS.delete(sessionKey);
     return { ok: true, meta };
   } catch (err: unknown) {
     const errMsg = err instanceof Error ? err.message : String(err || '');
@@ -366,11 +457,13 @@ export async function verifySelfPhoneCode(
 
 export async function verifySelfTwoFaPassword(
   botId: string,
-  password: string
+  password: string,
+  ownerTgId?: string
 ): Promise<{ ok: boolean; meta?: SelfSessionMeta; error?: string }> {
-  const pending = PENDING_SELF_LOGINS.get(botId);
+  const sessionKey = makeSessionKey(botId, ownerTgId);
+  const pending = PENDING_SELF_LOGINS.get(sessionKey);
   if (!pending || pending.expiresAt < Date.now()) {
-    PENDING_SELF_LOGINS.delete(botId);
+    PENDING_SELF_LOGINS.delete(sessionKey);
     return { ok: false, error: 'نشست ورود منقضی شده است. لطفاً دوباره شماره خود را بفرستید.' };
   }
   try {
@@ -383,15 +476,16 @@ export async function verifySelfTwoFaPassword(
         },
       }
     );
-    const meta = await finalizeSelfUserSession(botId, pending);
-    PENDING_SELF_LOGINS.delete(botId);
+    const meta = await finalizeSelfUserSession(pending);
+    PENDING_SELF_LOGINS.delete(sessionKey);
     return { ok: true, meta };
   } catch (err) {
     return { ok: false, error: formatTelegramErrorFa(err) };
   }
 }
 
-async function finalizeSelfUserSession(botId: string, pending: PendingSelfLogin): Promise<SelfSessionMeta> {
+async function finalizeSelfUserSession(pending: PendingSelfLogin): Promise<SelfSessionMeta> {
+  const { botId, ownerTgId, sessionKey } = pending;
   const me = (await pending.client.getMe()) as Api.User;
   const savedSession = (pending.client.session as unknown as StringSession).save();
   const sessionStr = typeof savedSession === 'string' ? savedSession : '';
@@ -399,6 +493,7 @@ async function finalizeSelfUserSession(botId: string, pending: PendingSelfLogin)
     apiId: pending.apiId,
     apiHashEncrypted: encryptSecret(pending.apiHash),
     userId: String(me.id),
+    ownerTgId,
     firstName: me.firstName || 'کاربر',
     lastName: me.lastName || '',
     username: me.username || '',
@@ -406,19 +501,30 @@ async function finalizeSelfUserSession(botId: string, pending: PendingSelfLogin)
     connectedAt: new Date().toISOString(),
   };
 
-  db.prepare(`DELETE FROM bot_assets WHERE bot_id = ? AND asset_type = 'self_user_session'`).run(botId);
+  const dbKeyName = ownerTgId ? `tg_${String(ownerTgId).trim()}` : pending.phoneNumber;
+  if (ownerTgId) {
+    db.prepare(`DELETE FROM bot_assets WHERE bot_id = ? AND asset_type = 'self_user_session' AND key_name = ?`).run(
+      botId,
+      dbKeyName
+    );
+  } else {
+    db.prepare(`DELETE FROM bot_assets WHERE bot_id = ? AND asset_type = 'self_user_session' AND key_name NOT LIKE 'tg_%'`).run(
+      botId
+    );
+  }
   db.prepare(
     `INSERT INTO bot_assets (id, bot_id, asset_type, key_name, content_text, meta_json, created_at)
      VALUES (?, ?, 'self_user_session', ?, ?, ?, ?)`
-  ).run(crypto.randomUUID(), botId, pending.phoneNumber, encryptSecret(sessionStr), JSON.stringify(meta), meta.connectedAt);
+  ).run(crypto.randomUUID(), botId, dbKeyName, encryptSecret(sessionStr), JSON.stringify(meta), meta.connectedAt);
 
-  await stopSelfUserbot(botId, false);
-  await attachSelfClientRunner(botId, pending.client, meta);
+  await stopSelfUserbot(botId, false, ownerTgId);
+  await attachSelfClientRunner(sessionKey, botId, pending.client, meta, ownerTgId);
   return meta;
 }
 
-export async function stopSelfUserbot(botId: string, purgeSessionFromDb = false): Promise<void> {
-  const existing = ACTIVE_SELF_RUNNERS.get(botId);
+export async function stopSelfUserbot(botId: string, purgeSessionFromDb = false, ownerTgId?: string): Promise<void> {
+  const sessionKey = makeSessionKey(botId, ownerTgId);
+  const existing = ACTIVE_SELF_RUNNERS.get(sessionKey);
   if (existing) {
     existing.stopped = true;
     if (existing.clockTimer) {
@@ -430,29 +536,52 @@ export async function stopSelfUserbot(botId: string, purgeSessionFromDb = false)
     } catch {
       // ignore
     }
-    ACTIVE_SELF_RUNNERS.delete(botId);
+    ACTIVE_SELF_RUNNERS.delete(sessionKey);
   }
   if (purgeSessionFromDb) {
-    db.prepare(`DELETE FROM bot_assets WHERE bot_id = ? AND asset_type = 'self_user_session'`).run(botId);
+    if (ownerTgId) {
+      db.prepare(`DELETE FROM bot_assets WHERE bot_id = ? AND asset_type = 'self_user_session' AND key_name = ?`).run(
+        botId,
+        `tg_${String(ownerTgId).trim()}`
+      );
+    } else {
+      db.prepare(`DELETE FROM bot_assets WHERE bot_id = ? AND asset_type = 'self_user_session' AND key_name NOT LIKE 'tg_%'`).run(
+        botId
+      );
+    }
   }
 }
 
 export function stopAllSelfUserbots(): void {
-  for (const [botId, runner] of ACTIVE_SELF_RUNNERS.entries()) {
+  for (const [sessionKey, runner] of ACTIVE_SELF_RUNNERS.entries()) {
     runner.stopped = true;
     if (runner.clockTimer) clearInterval(runner.clockTimer);
     void runner.client.disconnect().catch(() => undefined);
-    ACTIVE_SELF_RUNNERS.delete(botId);
+    ACTIVE_SELF_RUNNERS.delete(sessionKey);
   }
 }
 
-export async function startSelfUserbotFromDb(botId: string): Promise<{ ok: boolean; error?: string }> {
-  if (ACTIVE_SELF_RUNNERS.has(botId)) {
+export async function startSelfUserbotFromDb(botId: string, ownerTgId?: string, keyNameHint?: string): Promise<{ ok: boolean; error?: string }> {
+  const sessionKey = makeSessionKey(botId, ownerTgId);
+  if (ACTIVE_SELF_RUNNERS.has(sessionKey)) {
     return { ok: true };
   }
-  const row = db
-    .prepare(`SELECT content_text, meta_json FROM bot_assets WHERE bot_id = ? AND asset_type = 'self_user_session' ORDER BY created_at DESC LIMIT 1`)
-    .get(botId) as { content_text: string; meta_json: string } | undefined;
+
+  let row: { content_text: string; meta_json: string; key_name: string } | undefined;
+  if (keyNameHint) {
+    row = db
+      .prepare(`SELECT content_text, meta_json, key_name FROM bot_assets WHERE bot_id = ? AND asset_type = 'self_user_session' AND key_name = ? LIMIT 1`)
+      .get(botId, keyNameHint) as typeof row;
+  } else if (ownerTgId) {
+    row = db
+      .prepare(`SELECT content_text, meta_json, key_name FROM bot_assets WHERE bot_id = ? AND asset_type = 'self_user_session' AND key_name = ? ORDER BY created_at DESC LIMIT 1`)
+      .get(botId, `tg_${String(ownerTgId).trim()}`) as typeof row;
+  } else {
+    row = db
+      .prepare(`SELECT content_text, meta_json, key_name FROM bot_assets WHERE bot_id = ? AND asset_type = 'self_user_session' AND key_name NOT LIKE 'tg_%' ORDER BY created_at DESC LIMIT 1`)
+      .get(botId) as typeof row;
+  }
+
   if (!row) return { ok: false, error: 'نشست متصل‌شده‌ای برای سلف پیدا نشد.' };
 
   let meta: SelfSessionMeta;
@@ -470,11 +599,12 @@ export async function startSelfUserbotFromDb(botId: string): Promise<{ ok: boole
     return { ok: false, error: 'اطلاعات API یا Session ناقص است.' };
   }
 
+  const { shopName } = getBotInfoForBranding(botId);
   const client = new TelegramClient(new StringSession(sessionStr), meta.apiId, apiHash, {
     connectionRetries: 5,
-    deviceModel: 'POMPNET SelfBot Server',
-    systemVersion: 'Linux Cloud',
-    appVersion: '2.5.0',
+    deviceModel: `${shopName} SelfBot`.slice(0, 48),
+    systemVersion: 'Linux Cloud 24/7',
+    appVersion: '3.0.0',
   });
   client.setLogLevel('none' as never);
 
@@ -485,7 +615,8 @@ export async function startSelfUserbotFromDb(botId: string): Promise<{ ok: boole
       await client.disconnect().catch(() => undefined);
       return { ok: false, error: 'نشست سلف منقضی یا از تلگرام خارج شده است. دوباره با شماره متصل شوید.' };
     }
-    await attachSelfClientRunner(botId, client, meta);
+    const resolvedOwnerTg = ownerTgId || meta.ownerTgId || (row.key_name.startsWith('tg_') ? row.key_name.slice(3) : undefined);
+    await attachSelfClientRunner(makeSessionKey(botId, resolvedOwnerTg), botId, client, meta, resolvedOwnerTg);
     return { ok: true };
   } catch (err) {
     await client.disconnect().catch(() => undefined);
@@ -496,30 +627,46 @@ export async function startSelfUserbotFromDb(botId: string): Promise<{ ok: boole
 export async function startAllSelfUserbots(): Promise<void> {
   const rows = db
     .prepare(
-      `SELECT DISTINCT a.bot_id FROM bot_assets a
+      `SELECT a.bot_id, a.key_name, a.meta_json FROM bot_assets a
        JOIN bots b ON b.id = a.bot_id
        WHERE a.asset_type = 'self_user_session' AND b.status = 'active'`
     )
-    .all() as Array<{ bot_id: string }>;
+    .all() as Array<{ bot_id: string; key_name: string; meta_json: string }>;
   for (const r of rows) {
-    void startSelfUserbotFromDb(r.bot_id).catch((err) => {
-      console.error(`[SELF_USERBOT:${r.bot_id}] boot error:`, err);
+    let ownerTgId: string | undefined;
+    try {
+      const m = JSON.parse(r.meta_json || '{}') as SelfSessionMeta;
+      ownerTgId = m.ownerTgId || (r.key_name.startsWith('tg_') ? r.key_name.slice(3) : undefined);
+    } catch {
+      ownerTgId = r.key_name.startsWith('tg_') ? r.key_name.slice(3) : undefined;
+    }
+    void startSelfUserbotFromDb(r.bot_id, ownerTgId, r.key_name).catch((err) => {
+      console.error(`[SELF_USERBOT:${r.bot_id}:${r.key_name}] boot error:`, err);
     });
   }
 }
 
-async function attachSelfClientRunner(botId: string, client: TelegramClient, meta: SelfSessionMeta): Promise<void> {
+async function attachSelfClientRunner(
+  sessionKey: string,
+  botId: string,
+  client: TelegramClient,
+  meta: SelfSessionMeta,
+  ownerTgId?: string
+): Promise<void> {
   const runner: ActiveSelfRunner = {
+    sessionKey,
     botId,
+    ownerTgId,
     client,
     meta,
     msgCache: new Map<number, CachedIncomingMsg>(),
     afkCooldown: new Map<string, number>(),
+    mutedUserIds: new Set<string>(),
     clockTimer: null,
     startedAt: Date.now(),
     stopped: false,
   };
-  ACTIVE_SELF_RUNNERS.set(botId, runner);
+  ACTIVE_SELF_RUNNERS.set(sessionKey, runner);
 
   const cacheMsg = (entry: CachedIncomingMsg) => {
     runner.msgCache.set(entry.msgId, entry);
@@ -532,15 +679,16 @@ async function attachSelfClientRunner(botId: string, client: TelegramClient, met
   // Live Clock Bio & Last Name every 60s
   const runClockTick = async () => {
     if (runner.stopped || !client.connected) return;
-    const s = getBotSettingsObj(botId);
-    const bioOn = s.self_time_bio === true;
-    const nameClockOn = s.self_clock_name === true;
+    const s = getSelfUserPrefs(botId, ownerTgId);
+    const bioOn = (s.self_time_bio ?? s.time_bio) === true;
+    const nameClockOn = (s.self_clock_name ?? s.clock_name) === true;
     if (!bioOn && !nameClockOn) return;
     const clock = getTehranClockStr(true);
+    const { shopName } = getBotInfoForBranding(botId);
     try {
       const patch: { about?: string; lastName?: string } = {};
       if (bioOn) {
-        patch.about = `🕰 ${clock} · Powered by POMPNET SelfBot`;
+        patch.about = `🕰 ${clock} · ${shopName}`;
       }
       if (nameClockOn) {
         patch.lastName = `| ${clock}`;
@@ -561,7 +709,7 @@ async function attachSelfClientRunner(botId: string, client: TelegramClient, met
     if (runner.stopped) return;
     const msg = event.message;
     if (!msg) return;
-    const s = getBotSettingsObj(botId);
+    const s = getSelfUserPrefs(botId, ownerTgId);
     const text = (msg.message || '').trim();
     const chatIdStr = String(msg.chatId || '');
 
@@ -570,6 +718,13 @@ async function attachSelfClientRunner(botId: string, client: TelegramClient, met
       if (text.startsWith('.')) {
         await handleRealSelfDotCommand(runner, event);
       }
+      return;
+    }
+
+    // Muted user filter
+    const senderIdStr = msg.senderId ? String(msg.senderId) : '';
+    if (senderIdStr && runner.mutedUserIds.has(senderIdStr) && msg.chatId) {
+      void client.deleteMessages(msg.chatId, [msg.id], { revoke: true }).catch(() => undefined);
       return;
     }
 
@@ -601,7 +756,8 @@ async function attachSelfClientRunner(botId: string, client: TelegramClient, met
 
     // Save self-destruct / timed media automatically to Saved Messages ("me")
     const ttlSeconds = (msg.media as unknown as { ttlSeconds?: number })?.ttlSeconds;
-    if (s.self_save_ttl !== false && msg.media && typeof ttlSeconds === 'number' && ttlSeconds > 0) {
+    const saveTtlOn = (s.self_save_ttl ?? s.save_ttl) !== false;
+    if (saveTtlOn && msg.media && typeof ttlSeconds === 'number' && ttlSeconds > 0) {
       try {
         const buffer = await client.downloadMedia(msg, {});
         if (Buffer.isBuffer(buffer) && buffer.length > 0) {
@@ -609,7 +765,7 @@ async function attachSelfClientRunner(botId: string, client: TelegramClient, met
             file: buffer,
             caption: `🔥 **مدیای زمان‌دار (${ttlSeconds}s) ذخیره شد!**\n👤 از: ${senderName}${senderUsername ? ` (@${senderUsername})` : ''}`,
           });
-          if (notifyBotCallback) {
+          if (!ownerTgId && notifyBotCallback) {
             void notifyBotCallback(botId, `🔥 <b>مدیای زمان‌دار از ${senderName} در Saved Messages ذخیره شد!</b>`);
           }
         }
@@ -619,12 +775,12 @@ async function attachSelfClientRunner(botId: string, client: TelegramClient, met
     }
 
     // Auto-Read (Ghost / Read Receipts)
-    if (s.self_auto_read === true && event.isPrivate && msg.chatId) {
+    if ((s.self_auto_read ?? s.auto_read) === true && event.isPrivate && msg.chatId) {
       void client.markAsRead(msg.chatId).catch(() => undefined);
     }
 
     // Auto-React in Private chats
-    if (s.self_auto_react === true && event.isPrivate && msg.chatId) {
+    if ((s.self_auto_react ?? s.auto_react) === true && event.isPrivate && msg.chatId) {
       const reactEmoji = String(s.self_react_emoji || '❤️');
       void client
         .invoke(
@@ -638,7 +794,9 @@ async function attachSelfClientRunner(botId: string, client: TelegramClient, met
     }
 
     // AI / AFK Secretary in Private chats
-    if (event.isPrivate && (s.self_ai_secretary === true || s.self_afk_mode === true) && text) {
+    const aiSecOn = (s.self_ai_secretary ?? s.ai_secretary) === true;
+    const afkOn = (s.self_afk_mode ?? s.afk_mode) === true;
+    if (event.isPrivate && (aiSecOn || afkOn) && text) {
       try {
         const senderObj = (await msg.getSender()) as Api.User | undefined;
         if (senderObj?.bot || senderObj?.self) return;
@@ -649,52 +807,51 @@ async function attachSelfClientRunner(botId: string, client: TelegramClient, met
       if (Date.now() - lastReplied < 20000) return;
       runner.afkCooldown.set(chatIdStr, Date.now());
 
-      if (s.self_typing !== false && msg.chatId) {
+      if ((s.self_typing ?? s.typing) !== false && msg.chatId) {
         void client
           .invoke(new Api.messages.SetTyping({ peer: msg.chatId, action: new Api.SendMessageTypingAction() }))
           .catch(() => undefined);
       }
 
-      if (s.self_ai_secretary === true) {
+      const customNote = String(s.self_afk_note || s.afk_note || '').trim();
+      if (aiSecOn) {
         const provider = (getSetting('ai_provider', 'gemini') as AiProviderId) || 'gemini';
         const model = getSetting('ai_model', 'gemini-4-hydrogen');
-        const customPersona = String(s.self_afk_note || '').trim();
         const aiRes = await runRealAiCompletion({
           provider,
           model,
           mode: 'assistant',
-          prompt: customPersona
-            ? `You are acting as a polite personal Telegram secretary for ${meta.firstName} with note: "${customPersona}". Reply naturally & briefly in Persian to: "${text}"`
+          prompt: customNote
+            ? `You are acting as a polite personal Telegram secretary for ${meta.firstName} with note: "${customNote}". Reply naturally & briefly in Persian to: "${text}"`
             : `Reply briefly, politely and naturally in Persian as ${meta.firstName}'s smart assistant to: "${text}"`,
         });
         if (aiRes.ok && aiRes.text) {
           await msg.reply({ message: aiRes.text.slice(0, 1500) });
         }
-      } else if (s.self_afk_mode === true) {
+      } else if (afkOn) {
         const afkText =
-          String(s.self_afk_note || '').trim() ||
+          customNote ||
           `⏳ در حال حاضر آنلاین نیستم (${meta.firstName}). پیام شما ثبت شد و به‌زودی پاسخ می‌دهم.`;
         await msg.reply({ message: afkText });
       }
     }
   }, new NewMessage({}));
 
-  // Anti-Delete & Anti-Edit via Raw MTProto Updates
+  // Handle Anti-Delete & Anti-Edit raw updates
   client.addEventHandler(async (update: Api.TypeUpdate) => {
     if (runner.stopped) return;
-    const s = getBotSettingsObj(botId);
+    const s = getSelfUserPrefs(botId, ownerTgId);
+    const antiDeleteOn = (s.self_anti_delete ?? s.anti_delete) !== false;
+    const antiEditOn = (s.self_anti_edit ?? s.anti_edit) !== false;
 
     if (
-      s.self_anti_delete !== false &&
+      antiDeleteOn &&
       (update instanceof Api.UpdateDeleteMessages || update instanceof Api.UpdateDeleteChannelMessages)
     ) {
-      const deletedIds = update.messages || [];
       const recovered: CachedIncomingMsg[] = [];
-      for (const id of deletedIds) {
-        const cached = runner.msgCache.get(id);
-        if (cached && cached.text) {
-          recovered.push(cached);
-        }
+      for (const id of update.messages || []) {
+        const hit = runner.msgCache.get(id);
+        if (hit && hit.text) recovered.push(hit);
       }
       if (recovered.length > 0) {
         const lines = recovered.map(
@@ -702,7 +859,7 @@ async function attachSelfClientRunner(botId: string, client: TelegramClient, met
             `🗑 **شکار پیام حذف‌شده**\n👤 فرستنده: ${r.senderName}${r.senderUsername ? ` (@${r.senderUsername})` : ''}\n💬 متن: \`${r.text.slice(0, 900)}\``
         );
         void client.sendMessage('me', { message: lines.join('\n\n') }).catch(() => undefined);
-        if (notifyBotCallback) {
+        if (!ownerTgId && notifyBotCallback) {
           const htmlLines = recovered.map(
             (r) =>
               `🗑 <b>ضدحذف واقعی سلف‌بات</b>\n👤 ${r.senderName}${r.senderUsername ? ` (@${r.senderUsername})` : ''}\n📜 <code>${r.text.slice(0, 900)}</code>`
@@ -713,7 +870,7 @@ async function attachSelfClientRunner(botId: string, client: TelegramClient, met
     }
 
     if (
-      s.self_anti_edit !== false &&
+      antiEditOn &&
       (update instanceof Api.UpdateEditMessage || update instanceof Api.UpdateEditChannelMessage)
     ) {
       const edited = update.message;
@@ -723,7 +880,7 @@ async function attachSelfClientRunner(botId: string, client: TelegramClient, met
         if (prev && newText && prev.text !== newText) {
           const savedMsg = `✏️ **شکار پیام ویرایش‌شده**\n👤 ${prev.senderName}${prev.senderUsername ? ` (@${prev.senderUsername})` : ''}\n\n📜 **قبلی:**\n${prev.text.slice(0, 900)}\n\n🆕 **جدید:**\n${newText.slice(0, 900)}`;
           void client.sendMessage('me', { message: savedMsg }).catch(() => undefined);
-          if (notifyBotCallback) {
+          if (!ownerTgId && notifyBotCallback) {
             void notifyBotCallback(
               botId,
               `✏️ <b>ضدویرایش سلف‌بات (${prev.senderName})</b>\n📜 قبلی: <code>${prev.text.slice(0, 500)}</code>\n🆕 جدید: <code>${newText.slice(0, 500)}</code>`
@@ -737,7 +894,8 @@ async function attachSelfClientRunner(botId: string, client: TelegramClient, met
 }
 
 async function handleRealSelfDotCommand(runner: ActiveSelfRunner, event: NewMessageEvent): Promise<void> {
-  const { client, botId, meta, startedAt } = runner;
+  const { client, botId, ownerTgId, meta, startedAt } = runner;
+  const { shopName } = getBotInfoForBranding(botId);
   const msg = event.message;
   const raw = (msg.message || '').trim();
   const [cmdRaw, ...rest] = raw.split(/\s+/);
@@ -752,13 +910,13 @@ async function handleRealSelfDotCommand(runner: ActiveSelfRunner, event: NewMess
     }
   };
 
-  if (cmd === '.ping') {
+  if (cmd === '.ping' || cmd === '.status') {
     const t0 = Date.now();
     await editSelf('🏓 Testing latency...');
     const dt = Date.now() - t0;
     const upMin = Math.floor((Date.now() - startedAt) / 60000);
     await editSelf(
-      `⚡ **POMPNET Self-Bot Online**\n🏓 Ping: \`${dt} ms\`\n⏱ Uptime: \`${upMin} min\`\n👤 Account: ${meta.firstName}`
+      `⚡ **${shopName} Self-Bot Online**\n🏓 Ping: \`${dt} ms\`\n⏱ Uptime: \`${upMin} min\`\n👤 Account: ${meta.firstName}\n💎 Free & Unlimited Edition`
     );
     return;
   }
@@ -801,10 +959,11 @@ async function handleRealSelfDotCommand(runner: ActiveSelfRunner, event: NewMess
   if (cmd === '.anim') {
     const mode = (arg || 'love').toLowerCase();
     const framesMap: Record<string, string[]> = {
-      love: ['❤️', '❤️🧡', '❤️🧡💛', '❤️🧡💛💚', '❤️🧡💛💚💙', '💎 **POMPNET ❤️**'],
+      love: ['❤️', '❤️🧡', '❤️🧡💛', '❤️🧡💛💚', '❤️🧡💛💚💙', `💎 **${shopName} ❤️**`],
       load: ['⏳ 15% ▓▓░░░░░░░░', '⏳ 40% ▓▓▓▓░░░░░░', '⏳ 68% ▓▓▓▓▓▓▓░░░', '⏳ 92% ▓▓▓▓▓▓▓▓▓░', '✅ 100% **تکمیل شد!**'],
-      hack: ['💻 Connecting...', '🔓 Bypassing firewall...', '📡 Injecting payload...', '🛡 Root access granted!', '⚡ **POMPNET READY**'],
+      hack: ['💻 Connecting...', '🔓 Bypassing firewall...', '📡 Injecting payload...', '🛡 Root access granted!', `⚡ **${shopName} READY**`],
       rocket: ['🚀 .', '🚀 . .', '🚀 . . . ✨', '🚀 . . . ✨ 🌍', '🛸 **To the Moon!**'],
+      heart: ['🖤', '🤍', '💜', '🩵', '💖', '💝 **Forever Online**'],
     };
     const frames = framesMap[mode] || framesMap.love;
     for (const f of frames) {
@@ -814,15 +973,25 @@ async function handleRealSelfDotCommand(runner: ActiveSelfRunner, event: NewMess
     return;
   }
 
-  if (cmd === '.ai') {
-    if (!arg) {
-      await editSelf('❌ مثال: `.ai یک متن کوتاه انگیزشی بنویس`');
+  if (cmd === '.ai' || cmd === '.gpt' || cmd === '.code') {
+    let promptText = arg;
+    if (!promptText && msg.isReply) {
+      const rep = await msg.getReplyMessage();
+      promptText = (rep?.message || '').trim();
+    }
+    if (!promptText) {
+      await editSelf(`❌ مثال: \`${cmd} یک متن یا کد بنویس\``);
       return;
     }
     await editSelf('🧠 در حال پردازش هوشمند...');
     const provider = (getSetting('ai_provider', 'gemini') as AiProviderId) || 'gemini';
     const model = getSetting('ai_model', 'gemini-4-hydrogen');
-    const aiRes = await runRealAiCompletion({ provider, model, mode: 'assistant', prompt: arg });
+    const aiRes = await runRealAiCompletion({
+      provider,
+      model,
+      mode: cmd === '.code' ? 'python_code' : 'assistant',
+      prompt: promptText,
+    });
     await editSelf(aiRes.ok && aiRes.text ? aiRes.text.slice(0, 3500) : `❌ ${aiRes.error || 'خطای پردازش'}`);
     return;
   }
@@ -891,7 +1060,7 @@ async function handleRealSelfDotCommand(runner: ActiveSelfRunner, event: NewMess
       if (replied.media) {
         const buf = await client.downloadMedia(replied, {});
         if (Buffer.isBuffer(buf) && buf.length > 0) {
-          await client.sendFile('me', { file: buf, caption: replied.message || '💾 Saved by POMPNET SelfBot' });
+          await client.sendFile('me', { file: buf, caption: replied.message || `💾 Saved by ${shopName} SelfBot` });
         }
       } else if (replied.message) {
         await client.sendMessage('me', { message: `💾 **پیام ذخیره‌شده:**\n\n${replied.message}` });
@@ -899,6 +1068,26 @@ async function handleRealSelfDotCommand(runner: ActiveSelfRunner, event: NewMess
       await msg.delete({ revoke: true }).catch(() => undefined);
     } catch {
       await editSelf('❌ خطا در ذخیره در Saved Messages.');
+    }
+    return;
+  }
+
+  if (cmd === '.mute' && msg.isReply) {
+    const rep = await msg.getReplyMessage();
+    const sender = (await rep?.getSender()) as Api.User | undefined;
+    if (sender?.id) {
+      runner.mutedUserIds.add(String(sender.id));
+      await editSelf(`🔇 کاربر **${sender.firstName || sender.id}** در این نشست سلف بی‌صدا (Mute) شد.`);
+    }
+    return;
+  }
+
+  if (cmd === '.unmute' && msg.isReply) {
+    const rep = await msg.getReplyMessage();
+    const sender = (await rep?.getSender()) as Api.User | undefined;
+    if (sender?.id) {
+      runner.mutedUserIds.delete(String(sender.id));
+      await editSelf(`🔊 سکوت کاربر **${sender.firstName || sender.id}** برداشته شد.`);
     }
     return;
   }
@@ -959,7 +1148,18 @@ async function handleRealSelfDotCommand(runner: ActiveSelfRunner, event: NewMess
     return;
   }
 
-  if (cmd === '.clock' || cmd === '.nameclock' || cmd === '.afk' || cmd === '.antidel' || cmd === '.antiedit' || cmd === '.ttl' || cmd === '.autoreact' || cmd === '.ghost' || cmd === '.typing') {
+  if (
+    cmd === '.clock' ||
+    cmd === '.nameclock' ||
+    cmd === '.afk' ||
+    cmd === '.antidel' ||
+    cmd === '.antiedit' ||
+    cmd === '.ttl' ||
+    cmd === '.autoreact' ||
+    cmd === '.ghost' ||
+    cmd === '.typing' ||
+    cmd === '.ai_sec'
+  ) {
     const val = (rest[0] || '').toLowerCase();
     const enable = val === 'on' || val === 'روشن' || val === '1';
     const disable = val === 'off' || val === 'خاموش' || val === '0';
@@ -977,11 +1177,12 @@ async function handleRealSelfDotCommand(runner: ActiveSelfRunner, event: NewMess
     if (cmd === '.autoreact') patch.self_auto_react = enable;
     if (cmd === '.ghost') patch.self_auto_read = enable;
     if (cmd === '.typing') patch.self_typing = enable;
+    if (cmd === '.ai_sec') patch.self_ai_secretary = enable;
     if (cmd === '.afk') {
       patch.self_afk_mode = disable ? false : true;
       if (note) patch.self_afk_note = note;
     }
-    updateBotSettingsPatch(botId, patch);
+    updateSelfUserPrefs(botId, patch, ownerTgId);
     await editSelf(`✅ تنظیم \`${cmd}\` ${disable ? '🔴 خاموش' : '🟢 روشن'} شد!`);
     return;
   }
@@ -1014,23 +1215,26 @@ async function handleRealSelfDotCommand(runner: ActiveSelfRunner, event: NewMess
   if (cmd === '.panel' || cmd === '.help') {
     await editSelf(
       [
-        '⚡ **راهنمای دستورات زنده سلف‌بات POMPNET**',
+        `⚡ **راهنمای کامل سلف‌بات رایگان — ${shopName}**`,
         '━━━━━━━━━━━━━━━━━━━━━━',
-        '• `.ping` — تست سرعت و وضعیت سلف',
+        '• `.ping` / `.status` — تست سرعت و وضعیت سلف',
         '• `.time` — ساعت و تاریخ زنده تهران',
+        '• `.ai سوال` / `.code توضیح` — هوش مصنوعی و کدنویسی رایگان',
         '• `.bold / .mono / .double / .script متن` — فونت زیبا',
-        '• `.anim love|load|hack|rocket` — انیمیشن زنده متن',
+        '• `.anim love|load|hack|rocket|heart` — انیمیشن زنده متن',
         '• `.tr en|fa متن` — ترجمه فوری متن یا پیام ریپلای‌شده',
+        '• `.sum` (ریپلای) — خلاصه‌سازی هوشمند متن',
         '• `.save` (ریپلای) — ذخیره پیام یا مدیای قفل‌شده در Saved Messages',
         '• `.id` — دریافت آیدی عددی چت یا شخص ریپلای‌شده',
+        '• `.mute` / `.unmute` (ریپلای) — سکوت خودکار کاربر',
         '• `.del 5` — حذف خودکار ۵ پیام اخیر شما',
         '• `.spam 5 متن` — ارسال سریع متن تا ۱۰ عدد',
         '• `.tagall عنوان` — منشن اعضای گروه',
-        '• `.clock on/off` — ساعت زنده روی بیو پروفایل',
-        '• `.nameclock on/off` — ساعت زنده کنار اسم پروفایل',
-        '• `.afk on/off دلیل` — منشی AFK خودکار',
+        '• `.clock on/off` · `.nameclock on/off` — ساعت زنده بیو و اسم',
+        '• `.afk on/off دلیل` · `.ai_sec on/off` — منشی AFK و منشی هوشمند',
         '• `.antidel on/off` · `.antiedit on/off` · `.ttl on/off`',
-        '• `.autoreact on/off` · `.ghost on/off` · `.calc 25*4`',
+        '• `.autoreact on/off` · `.ghost on/off` · `.typing on/off`',
+        '• `.calc 25*4` · `.hash` · `.b64`',
       ].join('\n')
     );
   }

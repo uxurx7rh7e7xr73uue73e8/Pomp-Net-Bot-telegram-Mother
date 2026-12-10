@@ -184,6 +184,7 @@ export function BotWorkspace({
     activeBotMode === 'rss_auto_publisher' ||
     activeBotMode === 'regex_json_devtool' ||
     activeBotMode === 'telegram_self_bot' ||
+    activeBotMode === 'ai_superbot' ||
     activeBotMode === 'ai_image_prompt' ||
     activeBotMode === 'url_downloader_pro' ||
     activeBotMode === 'ocr_text_extractor' ||
@@ -197,6 +198,7 @@ export function BotWorkspace({
     activeBotMode === 'restaurant_menu' ||
     activeBotMode === 'sticker_tool' ||
     activeBotMode === 'telegram_self_bot' ||
+    activeBotMode === 'railway_panel_maker' ||
     activeBotMode === 'cloudflare_worker_ops' ||
     activeBotMode === 'ecommerce_cart_bot' ||
     activeBotMode === 'crypto_airdrop_wallet' ||
